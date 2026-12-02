@@ -1,0 +1,18 @@
+<div id="drop-description-editor" class="td-description {{ ("" if drop.description else "is-empty") }}" {% if part == "metadata" %}hx-swap-oob="outerHTML"{% endif %}>
+    {% if drop.description %}
+        <p id="drop-description" class="td-preview-description">{{ drop.description }}</p>
+    {% endif %}
+    <form method="post"
+          hx-post="/drops/{{ drop.slug|urlencode }}?handler=Metadata" hx-swap="none"
+          data-drop-action="metadata" class="td-description-form" action="/drops/{{ drop.slug|urlencode }}?handler=Metadata">
+        <input type="hidden" name="__RequestVerificationToken" value="{{ csrf }}" />
+        <label class="sr-only" for="DescriptionInput" data-i18n-text="Description">{{ t("Description") }}</label>
+        <textarea class="textarea w-full" rows="3" data-description-input id="DescriptionInput" name="DescriptionInput" data-i18n-placeholder="Description" placeholder="{{ t("Description") }}">{{ drop.description or "" }}</textarea>
+        <p data-operation-error="metadata" class="text-sm text-error" role="alert" hidden></p>
+        <div class="td-description-actions">
+            <span class="td-description-hint" data-i18n-text="Description.Shortcut">{{ t("Description.Shortcut") }}</span>
+            <button type="button" class="btn btn-sm" data-description-cancel data-i18n-text="Cancel">{{ t("Cancel") }}</button>
+            <button type="submit" class="btn btn-primary btn-sm" data-i18n-text="Save">{{ t("Save") }}</button>
+        </div>
+    </form>
+</div>

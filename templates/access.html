@@ -1,0 +1,44 @@
+<div id="drop-access" class="td-menu" data-access-level="{{ drop.level|lower }}" {% if part in ["access","recovery"] %}hx-swap-oob="outerHTML"{% endif %}>
+    <span id="access-label" class="sr-only" data-i18n-text="Access.Label">{{ t("Access.Label") }}</span>
+    <button id="access-toggle" type="button" class="td-menu-button" data-menu-toggle
+            aria-haspopup="menu" aria-expanded="false" aria-controls="access-menu" aria-labelledby="access-label access-current">
+        {{ icon(levels[drop.level]) }}
+        <span id="access-current">
+            <span class="td-access-full" data-i18n-text="Access.{{ drop.level }}">{{ t("Access." ~ drop.level) }}</span><span class="td-access-short" aria-hidden="true" data-i18n-text="Access.{{ drop.level }}.Short">{{ t("Access." ~ drop.level ~ ".Short") }}</span>
+        </span>
+        {{ icon("CaretDownOutline") }}
+    </button>
+    <form id="access-menu" class="td-menu-items td-access-menu" role="menu"
+          method="post"
+          hx-post="/drops/{{ drop.slug|urlencode }}?handler=Access" hx-swap="none" data-drop-action="access" action="/drops/{{ drop.slug|urlencode }}?handler=Access" data-i18n-aria-label="Access.Label" aria-label="{{ t("Access.Label") }}">
+        <input type="hidden" name="__RequestVerificationToken" value="{{ csrf }}" />
+        {% for level in ["Private","Public","Password"] %}
+
+            {% if level == drop.level %}
+                <button id="access-{{ level|lower }}" type="button" role="menuitemradio" aria-checked="true" tabindex="-1">
+                    {{ icon(levels[level]) }}
+                    <span class="td-access-item"><span data-i18n-text="Access.{{ level }}">{{ t("Access." ~ level) }}</span><span class="td-access-hint" data-i18n-text="{{ "Access." ~ level ~ ".Hint" }}">{{ t("Access." ~ level ~ ".Hint") }}</span></span>
+                    {{ icon("CheckOutline") }}
+                </button>
+            {% elif level == "Password" %}
+                <button id="access-{{ level|lower }}" type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-dialog-open="password-dialog">
+                    {{ icon(levels[level]) }}
+                    <span class="td-access-item"><span data-i18n-text="Access.{{ level }}">{{ t("Access." ~ level) }}</span><span class="td-access-hint" data-i18n-text="{{ "Access." ~ level ~ ".Hint" }}">{{ t("Access." ~ level ~ ".Hint") }}</span></span>
+                    {{ icon("CheckOutline") }}
+                </button>
+            {% else %}
+                <button id="access-{{ level|lower }}" type="submit" name="Access" value="{{ level|lower }}" role="menuitemradio" aria-checked="false" tabindex="-1">
+                    {{ icon(levels[level]) }}
+                    <span class="td-access-item"><span data-i18n-text="Access.{{ level }}">{{ t("Access." ~ level) }}</span><span class="td-access-hint" data-i18n-text="{{ "Access." ~ level ~ ".Hint" }}">{{ t("Access." ~ level ~ ".Hint") }}</span></span>
+                    {{ icon("CheckOutline") }}
+                </button>
+            {% endif %}
+        {% endfor %}
+        {% if drop.level == "Password" %}
+            <div class="td-menu-separator" role="separator"></div>
+            <button id="password-change" type="button" role="menuitem" tabindex="-1" data-dialog-open="password-dialog">
+                {{ icon("KeyOutline") }}<span data-i18n-text="Password.Change">{{ t("Password.Change") }}</span>
+            </button>
+        {% endif %}
+    </form>
+</div>

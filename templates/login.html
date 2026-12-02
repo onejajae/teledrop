@@ -1,0 +1,32 @@
+<section class="td-section td-login">
+    <div class="td-section-body">
+        <h1 class="text-center" data-i18n-text="Login">{{ t("Login") }}</h1>
+
+        <form method="post">
+        <input type="hidden" name="__RequestVerificationToken" value="{{ csrf }}" />
+            <input type="hidden" id="ReturnUrl" name="ReturnUrl" value="{{ return_url }}">
+
+            <div class="td-fieldset">
+                <label class="td-label" for="Username" data-i18n-text="Username">{{ t("Username") }}</label>
+                <input
+                       class="input w-full"
+                       autocomplete="username"
+                       required id="Username" name="Username" value="{{ username }}" data-i18n-placeholder="Username" placeholder="{{ t("Username") }}">
+            </div>
+
+            <div class="td-fieldset">
+                <label class="td-label" for="Password" data-i18n-text="Password">{{ t("Password") }}</label>
+                <input
+                       type="password"
+                       class="input w-full"
+                       autocomplete="current-password"
+                       required id="Password" name="Password" data-i18n-placeholder="Password" placeholder="{{ t("Password") }}">
+            </div>
+
+            <button type="submit" class="btn btn-primary w-full" data-i18n-text="Login">{{ t("Login") }}</button>
+            {% if error_key %}
+                <p class="td-login-error" role="alert" data-i18n-text="{{ error_key }}">{{ t(error_key) }}</p>
+            {% endif %}
+        </form>
+    </div>
+</section>

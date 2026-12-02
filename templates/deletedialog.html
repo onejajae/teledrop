@@ -1,0 +1,16 @@
+<dialog id="delete-dialog" class="td-dialog" aria-labelledby="delete-title" aria-describedby="delete-question" {% if part == "delete" %}hx-swap-oob="outerHTML"{% endif %}>
+    <div class="td-dialog-header">
+        <h2 id="delete-title" data-i18n-text="Delete.Title">{{ t("Delete.Title") }}</h2>
+        <button type="button" class="td-row-action" data-dialog-close data-i18n-aria-label="Close" aria-label="{{ t("Close") }}">{{ icon("CloseOutline") }}</button>
+    </div>
+    <div class="td-dialog-body">
+        <p id="delete-question" class="td-dialog-message" data-i18n-args="{{ [drop.name]|json_attr }}" data-i18n-text="Delete.Question">{{ t("Delete.Question",[drop.name]) }}</p>
+        <p class="td-muted text-sm" data-i18n-text="Delete.Irreversible">{{ t("Delete.Irreversible") }}</p>
+        <p data-operation-error="delete" class="text-sm text-error" role="alert" hidden></p>
+        <form method="post" hx-post="/drops/{{ drop.slug|urlencode }}?handler=Delete" hx-swap="none" data-drop-action="delete" class="td-dialog-actions" action="/drops/{{ drop.slug|urlencode }}?handler=Delete">
+        <input type="hidden" name="__RequestVerificationToken" value="{{ csrf }}" />
+            <button type="button" class="btn" data-dialog-close data-i18n-text="Cancel">{{ t("Cancel") }}</button>
+            <button type="submit" class="btn btn-danger" data-i18n-text="Delete">{{ t("Delete") }}</button>
+        </form>
+    </div>
+</dialog>

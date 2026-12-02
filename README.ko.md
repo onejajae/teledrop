@@ -76,14 +76,14 @@ docker run --detach \
 
 * 리버스 프록시 뒤에서 실행
 
-> 실제 클라이언트 IP와 원래 요청 스킴을 반영하려면 `compose.yml`의 기존 환경변수 목록에 추가합니다.
+> HTTPS 프록시 뒤에서 공유 URL과 쿠키에 원래 요청 스킴을 반영하려면 `compose.yml`의 기존 환경변수 목록에 추가합니다.
 >
 > ```yaml
 > environment:
 >   - ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
 > ```
 >
-> 기본값은 비활성화입니다. 활성화하면 모든 프록시의 `X-Forwarded-For`·`X-Forwarded-Proto`를 신뢰하므로 앱에는 프록시를 통해서만 접근하도록 구성하세요. 프록시가 전달 헤더를 올바르게 설정해야 합니다.
+> 기본값은 비활성화입니다. 활성화하면 모든 프록시의 `X-Forwarded-Proto`를 신뢰하므로 앱에는 프록시를 통해서만 접근하도록 구성하세요. 프록시가 전달 헤더를 올바르게 설정해야 합니다.
 
 * API 업로드 사용
 
@@ -129,3 +129,19 @@ docker run --rm -it teledrop:local hash-password
 ```
 
 실행 예시의 이미지 이름을 `teledrop:local`로 바꾸어 사용하세요.
+
+## Rust로 로컬 실행
+
+Node.js 24와 rustup을 설치한 뒤 저장소 루트에서 실행한다. 비밀번호를 두 번 입력하면 서버가 사용할 해시가 생성된다.
+
+```sh
+npm --prefix ui ci
+cargo build --locked --release
+export WEB_USERNAME=owner
+export WEB_PASSWORD="$(target/release/teledrop hash-password)"
+SHARE_DIRECTORY=.local/share TELEDROP_LISTEN=127.0.0.1:8080 target/release/teledrop
+```
+
+브라우저에서 `http://127.0.0.1:8080`을 연다. .NET 버전에서 전환할 때 기존 공유 디렉터리와 `database.db`를 그대로 지정하면 파일, 공유 링크, 설명, 즐겨찾기, 비밀번호 해시를 이어서 사용한다. DB가 다른 경로에 있으면 `TELEDROP_DATABASE`에 파일 경로를 지정한다. 전환 후 소유자는 한 번 다시 로그인하고, 비밀번호가 있는 공유 링크도 한 번 다시 잠금을 해제한다.
+
+[테스트 가이드](docs/testing.md)

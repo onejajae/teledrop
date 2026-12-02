@@ -1,0 +1,10 @@
+<form data-favorite-value="{{ "true" if drop.favorite else "false" }}" id="drop-favorite" class="td-menu-form" method="post"
+      hx-post="/drops/{{ drop.slug|urlencode }}?handler=Favorite" hx-swap="none" data-drop-action="favorite" action="/drops/{{ drop.slug|urlencode }}?handler=Favorite" {% if part == "favorite" %}hx-swap-oob="outerHTML"{% endif %}>
+        <input type="hidden" name="__RequestVerificationToken" value="{{ csrf }}" />
+    <input type="hidden" name="IsFavorite" value="{{ "false" if drop.favorite else "true" }}" >
+    <button id="favorite-button" type="submit" role="menuitem" tabindex="-1" class="td-favorite">
+        <span data-favorite-filled {% if not drop.favorite %}hidden{% endif %}>{{ icon("StarSolid") }}</span>
+        <span data-favorite-empty {% if drop.favorite %}hidden{% endif %}>{{ icon("StarOutline") }}</span>
+        <span data-favorite-label data-i18n-text="{{ ("Favorite.Clear" if drop.favorite else "Favorite.Set") }}">{{ t(("Favorite.Clear" if drop.favorite else "Favorite.Set")) }}</span>
+    </button>
+</form>

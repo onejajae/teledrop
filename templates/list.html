@@ -1,0 +1,131 @@
+{% macro sort_item(id, key, current, column, order, glyph) %}
+    {% if current %}
+        <button id="{{ id }}" type="button" role="menuitemradio" aria-checked="true" tabindex="-1">
+    {% else %}
+        <a id="{{ id }}" role="menuitemradio" aria-checked="false" tabindex="-1"
+           href="{{ list_page }}?{{ list_query(search,column,order,1) }}"
+           hx-get="/?handler=DropList&amp;{{ list_query(search,column,order,1) }}">
+    {% endif %}
+    {% if glyph %}{{ icon(glyph) }}{% endif %}
+    <span data-i18n-text="{{ key }}">{{ t(key) }}</span>{{ icon("CheckOutline") }}
+    {% if current %}</button>{% else %}</a>{% endif %}
+{% endmacro %}
+<section id="drop-list" class="td-section"
+         data-list-state="{{ list_state|json_attr }}"
+         data-list-url="/?handler=DropList"
+         hx-target:inherited="#drop-list" hx-swap:inherited="outerHTML" hx-push-url:inherited="false"
+         hx-sync:inherited="#drop-list:replace"
+         hx-vals:inherited="{{ list_params|json_attr }}" data-i18n-args="{{ [list.count, list.page, list.pages]|json_attr }}" data-i18n-summary="{{ ("List.Summary" if not search else "List.SearchSummary") }}" data-list-summary="{{ t(("List.Summary" if not search else "List.SearchSummary"),[list.count, list.page, list.pages]) }}">
+    <div class="td-section-body">
+        <p data-list-error class="text-sm text-error" role="alert" hidden data-i18n-text="List.Error">{{ t("List.Error") }}</p>
+        <div class="td-section-header">
+            <div class="td-list-heading">
+                <h2 id="drop-list-heading" tabindex="-1" class="td-section-title" data-i18n-text="List.Title">{{ t("List.Title") }}</h2>
+                <a hx-get="/?handler=DropList&amp;{{ list_query(search,sort,direction,list.page) }}" class="td-row-action"
+                   id="drop-list-refresh" href="{{ list_page }}?{{ list_query(search,sort,direction,list.page) }}" data-i18n-aria-label="List.Refresh" aria-label="{{ t("List.Refresh") }}" data-i18n-tooltip="Refresh" data-tooltip="{{ t("Refresh") }}">
+                    {{ icon("RefreshOutline") }}
+                </a>
+            </div>
+            {% if list.count or search %}
+            <div class="td-list-controls">
+                <button id="drop-search-toggle" type="button" class="td-row-action" data-toggle-search aria-controls="drop-search"
+                        aria-expanded="{{ ("true" if search else "false") }}" data-i18n-aria-label="Search.Files" aria-label="{{ t("Search.Files") }}" data-i18n-tooltip="Search" data-tooltip="{{ t("Search") }}">
+                    {{ icon("SearchOutline") }}
+                </button>
+                <div class="td-menu">
+                    <span id="drop-sort-label" class="sr-only" data-i18n-text="Sort.Label">{{ t("Sort.Label") }}</span>
+                    <button id="drop-sort-toggle" type="button" class="td-menu-button" data-menu-toggle
+                            aria-haspopup="menu" aria-expanded="false" aria-controls="drop-sort-menu"
+                            aria-labelledby="drop-sort-label drop-sort-current drop-sort-direction">
+                        {{ icon(("SortDescOutline" if direction == "desc" else "SortAscOutline")) }}
+                        <span id="drop-sort-current" data-i18n-text="{{ sortKey }}">{{ t(sortKey) }}</span><span id="drop-sort-direction" class="sr-only" data-i18n-text="{{ directionKey }}">{{ t(directionKey) }}</span>
+                        {{ icon("CaretDownOutline") }}
+                    </button>
+                    <div id="drop-sort-menu" class="td-menu-items td-sort-menu" role="menu" data-i18n-aria-label="Sort.Label" aria-label="{{ t("Sort.Label") }}">
+                        <div role="group" aria-labelledby="drop-sort-by">
+                            <span id="drop-sort-by" class="td-menu-group" data-i18n-text="Sort.Label">{{ t("Sort.Label") }}</span>
+                            {% for value,key in sorts %}{{ sort_item("drop-sort-" ~ value,key,sort == value,value,direction,"") }}{% endfor %}
+                        </div>
+                        <div class="td-menu-separator" role="separator"></div>
+                        <div role="group" aria-labelledby="drop-sort-order">
+                            <span id="drop-sort-order" class="td-menu-group" data-i18n-text="Sort.Order">{{ t("Sort.Order") }}</span>
+                            {{ sort_item("drop-sort-desc", "Sort.Descending", direction == "desc", sort, "desc", "SortDescOutline") }}
+                            {{ sort_item("drop-sort-asc", "Sort.Ascending", direction == "asc", sort, "asc", "SortAscOutline") }}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+        {% if list.count or search %}
+            <details id="drop-search" class="td-search td-disclosure"
+                     data-search-active="{{ ("true" if search else "false") }}" {% if search %}open{% endif %}>
+                <summary data-i18n-text="Search.Files">{{ t("Search.Files") }}</summary>
+                <div class="td-search-row">
+                    <form method="get"
+                          hx-get="/" class="td-search-form" action="{{ list_page }}">
+                        <input type="hidden" name="sort" value="{{ sort }}" >
+                        <input type="hidden" name="direction" value="{{ direction }}" >
+                        <input id="drop-search-input" type="search" name="search" value="{{ search }}" class="input min-w-0 flex-1" data-i18n-placeholder="Search.Placeholder" placeholder="{{ t("Search.Placeholder") }}" data-i18n-aria-label="Search.Placeholder" aria-label="{{ t("Search.Placeholder") }}">
+                        <button id="drop-search-submit" type="submit" class="btn btn-sm" data-i18n-text="Search">{{ t("Search") }}</button>
+                    </form>
+                    {% if search %}
+                        <a
+                           hx-get="/" hx-vals='{"search": ""}'
+                           id="drop-search-clear" class="btn btn-sm" href="{{ list_page }}?{{ list_query("",sort,direction,1) }}" data-i18n-text="Search.Clear">{{ t("Search.Clear") }}</a>
+                    {% endif %}
+                </div>
+            </details>
+        {% endif %}
+        {% if list.drops %}
+            <div class="td-list">
+                {% for drop in list.drops %}
+                    <a data-drop-slug="{{ drop.slug }}"
+                       class="td-drop-row {{ ("is-current" if drop.slug == current_slug else "") }}" href="/drops/{{ drop.slug|urlencode }}" {% if drop.slug == current_slug %}aria-current="page"{% endif %}>
+                        <span class="td-list-icon">{{ icon(file_icon(drop.mime,drop.name)) }}</span>
+                        <div class="td-row-copy">
+                            <div class="td-row-title" title="{{ drop.name }}">
+                                <span class="td-favorite-indicator inline-block size-4 align-middle" data-list-favorite {% if not drop.favorite %}hidden{% endif %} data-i18n-aria-label="Favorite" aria-label="{{ t("Favorite") }}">{{ icon("StarSolid") }}</span>
+                                {{ drop.name }}
+                            </div>
+                            <div class="td-row-meta">
+                                <span data-file-size="{{ drop.size }}">{{ file_size(drop.size) }}</span>
+                                <span>•</span>
+                                <time datetime="{{ utc(drop.created) }}" data-relative-time
+                                      title="{{ drop.created }}">
+                                    {{ drop.created }}
+                                </time>
+                            </div>
+                        </div>
+                        {% if drop.level != "Private" %}
+                            <span class="td-row-status">
+                                <span role="img" class="{{ ("td-row-public" if drop.level == "Public" else "") }}" data-i18n-aria-label="Access.{{ drop.level }}" aria-label="{{ t("Access." ~ drop.level) }}" data-i18n-title="Access.{{ drop.level }}" title="{{ t("Access." ~ drop.level) }}">{{ icon(("GlobeOutline" if drop.level == "Public" else "LockOutline")) }}</span>
+                            </span>
+                        {% endif %}
+                    </a>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="td-muted text-center py-3" data-i18n-text="{{ ("List.Empty" if not search else "List.NoResults") }}">{{ t(("List.Empty" if not search else "List.NoResults")) }}</p>
+        {% endif %}
+        {% if list.pages > 1 %}
+            <nav class="td-pagination" data-i18n-aria-label="List.Pagination" aria-label="{{ t("List.Pagination") }}">
+                {% if list.page > 1 %}
+                    <a
+                       hx-get="/?handler=DropList&amp;{{ list_query(search,sort,direction,list.page - 1) }}"
+                       id="drop-list-prev" class="btn btn-sm" href="{{ list_page }}?{{ list_query(search,sort,direction,list.page - 1) }}" data-i18n-text="Previous">{{ t("Previous") }}</a>
+                {% else %}
+                    <span class="td-pagination-slot"></span>
+                {% endif %}
+                <span aria-current="page"><span data-number="{{ list.page }}">{{ list.page }}</span> / <span data-number="{{ list.pages }}">{{ list.pages }}</span></span>
+                {% if list.page < list.pages %}
+                    <a
+                       hx-get="/?handler=DropList&amp;{{ list_query(search,sort,direction,list.page + 1) }}"
+                       id="drop-list-next" class="btn btn-sm" href="{{ list_page }}?{{ list_query(search,sort,direction,list.page + 1) }}" data-i18n-text="Next">{{ t("Next") }}</a>
+                {% else %}
+                    <span class="td-pagination-slot"></span>
+                {% endif %}
+            </nav>
+        {% endif %}
+    </div>
+</section>

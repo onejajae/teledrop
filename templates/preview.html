@@ -1,0 +1,53 @@
+<div class="td-preview-content">
+    {% if page != "detail" %}
+        {% include "description.html" %}
+    {% endif %}
+    {% if preview_kind(drop.mime) == "Image" %}
+        <div class="td-preview"><img src="{{ inline_url }}" alt="{{ drop.name }}" ></div>
+    {% elif preview_kind(drop.mime) == "Video" %}
+        <div class="td-preview"><video src="{{ inline_url }}#t=0.001" controls preload="metadata"></video></div>
+    {% elif preview_kind(drop.mime) == "Audio" %}
+        <audio src="{{ inline_url }}" controls class="w-full"></audio>
+    {% elif preview_kind(drop.mime) == "Pdf" %}
+        <div class="td-pdf-preview" data-pdf-url="{{ inline_url }}">
+            <div class="td-pdf-toolbar">
+                <button type="button" class="btn btn-sm" data-pdf-prev disabled data-i18n-aria-label="Pdf.Previous" aria-label="{{ t("Pdf.Previous") }}" data-i18n-text="Previous">{{ t("Previous") }}</button>
+                <span data-pdf-status role="status" tabindex="-1" data-i18n-text="Pdf.Loading">{{ t("Pdf.Loading") }}</span>
+                <button type="button" class="btn btn-sm" data-pdf-next disabled data-i18n-aria-label="Pdf.Next" aria-label="{{ t("Pdf.Next") }}" data-i18n-text="Next">{{ t("Next") }}</button>
+            </div>
+            <canvas data-pdf-canvas role="img" hidden data-i18n-args="{{ [drop.name]|json_attr }}" data-i18n-aria-label="Pdf.Preview" aria-label="{{ t("Pdf.Preview",[drop.name]) }}"></canvas>
+            <noscript><span data-i18n-text="Pdf.NoScript">{{ t("Pdf.NoScript") }}</span></noscript>
+        </div>
+    {% endif %}
+    <details class="td-file-card">
+        <summary>
+            <span class="td-file-card-icon">{{ icon(file_icon(drop.mime,drop.name)) }}</span>
+            <span class="td-file-card-text">
+                <span class="td-file-card-name" title="{{ drop.name }}">{{ drop.name }}</span>
+                <span class="td-file-card-meta">
+                    <span data-file-size="{{ drop.size }}">{{ file_size(drop.size) }}</span>
+                    <span><span aria-hidden="true">· </span><span class="sr-only" data-i18n-text="Uploaded">{{ t("Uploaded") }}</span><time datetime="{{ utc(drop.created) }}" data-local-date>{{ drop.created }}</time></span>
+                </span>
+            </span>
+            <span class="td-file-card-toggle" data-i18n-title="File.Details" title="{{ t("File.Details") }}">{{ icon("InfoOutline") }}<span class="sr-only" data-i18n-text="File.Details">{{ t("File.Details") }}</span></span>
+        </summary>
+        <dl class="td-file-details">
+            <dt data-i18n-text="File.Type">{{ t("File.Type") }}</dt>
+            <dd>{{ drop.mime }}</dd>
+            <dt data-i18n-text="File.Size">{{ t("File.Size") }}</dt>
+            <dd><span data-number="{{ drop.size }}">{{ grouped(drop.size) }}</span> <span data-i18n-text="File.Bytes">{{ t("File.Bytes") }}</span></dd>
+            <dt data-i18n-text="File.Uploaded">{{ t("File.Uploaded") }}</dt>
+            <dd><time datetime="{{ utc(drop.created) }}" data-local-date="long">{{ drop.created }}</time></dd>
+            <dt>SHA-256</dt>
+            <dd class="td-file-hash">
+                <code data-file-hash title="{{ drop.hash }}">{{ drop.hash }}</code>
+                <button type="button" class="td-row-action" data-copy-hash data-i18n-tooltip="Hash.Copy" data-tooltip="{{ t("Hash.Copy") }}" data-i18n-aria-label="Hash.Copy" aria-label="{{ t("Hash.Copy") }}">
+                    {{ icon("CopyOutline") }}
+                </button>
+            </dd>
+        </dl>
+    </details>
+    <a id="drop-download" class="btn btn-primary w-full" href="/d/{{ drop.slug|urlencode }}">
+        {{ icon("DownloadOutline") }}<span data-i18n-text="Download">{{ t("Download") }}</span>
+    </a>
+</div>

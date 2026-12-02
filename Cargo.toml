@@ -1,0 +1,29 @@
+[package]
+name = "teledrop"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+argon2 = { version = "0.5", features = ["std"] }
+axum = { version = "0.8", features = ["multipart"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+crossterm = { version = "0.29", default-features = false, features = ["events", "windows"] }
+hex = "0.4"
+hmac = "0.12"
+include_dir = "0.7"
+mime = "0.3"
+minijinja = { version = "2", features = ["json", "urlencode"] }
+percent-encoding = "2"
+rand = "0.8"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+subtle = "2"
+tempfile = "3"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync"] }
+tower-http = { version = "0.6", features = ["fs"] }
+uuid = { version = "1", features = ["v4"] }
+zeroize = "1"

@@ -1,0 +1,61 @@
+{% if deleted %}
+    <div class="td-alert td-alert-success" role="status">
+        <span data-i18n-text="Delete.Success">{{ t("Delete.Success") }}</span>
+    </div>
+{% endif %}
+
+<section id="upload-card" class="td-section">
+    <div class="td-section-body">
+        <div class="td-section-header">
+            <h1 class="td-section-title" data-i18n-text="Upload.Title">{{ t("Upload.Title") }}</h1>
+        </div>
+
+        <form id="upload-form"
+              method="post"
+              enctype="multipart/form-data"
+              hx-post="/upload"
+              hx-encoding="multipart/form-data"
+              hx-swap="none" action="/upload">
+        <input type="hidden" name="__RequestVerificationToken" value="{{ csrf }}" />
+
+            <label id="upload-zone" class="td-upload-zone" for="upload-file">
+                <input id="upload-file"
+                       type="file"
+                       name="File"
+                       required >
+                <span id="upload-icon" class="td-upload-icon">{{ icon("FileArrowUpOutline") }}</span>
+                <span id="upload-file-icon" class="td-selected-file-icon" hidden>{{ icon("FileOutline") }}</span>
+                <img id="upload-preview" class="td-upload-preview" hidden data-i18n-alt="Upload.Preview" alt="{{ t("Upload.Preview") }}">
+                <video id="upload-video" class="td-upload-preview" controls hidden></video>
+                <p id="upload-prompt" class="td-upload-prompt">
+                    <strong data-i18n-text="Upload.Click">{{ t("Upload.Click") }}</strong> <span data-i18n-text="Upload.Drag">{{ t("Upload.Drag") }}</span>
+                </p>
+                <p id="upload-filename" class="td-upload-filename" hidden></p>
+                <p id="upload-drop-error"
+                   class="text-sm font-semibold text-error"
+                   role="alert"
+                   hidden></p>
+            </label>
+
+            <div id="upload-progress-wrap" hidden>
+                <h2 id="upload-progress-title" tabindex="-1" class="td-uploading-title" data-i18n-text="Upload.Progress">{{ t("Upload.Progress") }}</h2>
+                <progress id="upload-progress"
+                          class="td-progress"
+                          value="0"
+                          max="100" data-i18n-aria-label="Upload.ProgressName" aria-label="{{ t("Upload.ProgressName") }}"></progress>
+                <p id="upload-progress-label"
+                   class="td-muted mt-1 text-center text-sm"
+                   aria-live="polite">0%</p>
+            </div>
+
+            <div class="td-upload-actions">
+                <button id="upload-submit"
+                        type="submit"
+                        class="btn btn-primary w-full">
+                    {{ icon("UploadOutline") }}
+                    <span data-i18n-text="Upload">{{ t("Upload") }}</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</section>

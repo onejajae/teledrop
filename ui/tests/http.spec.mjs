@@ -1,0 +1,343 @@
+import {
+    test,
+    expect,
+    apiHeaders,
+    credentials,
+    loginHttp,
+    ownerHash,
+    startServer,
+    token,
+    upload,
+} from "./server.mjs";
+import { DatabaseSync } from "node:sqlite";
+import { mkdir, readdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { request as httpRequest } from "node:http";
+
+test("API key and session have separate scopes, with CSRF on web mutations", async ({ request }) => {
+    expect((await request.post("/api/upload")).status()).toBe(401);
+    expect((await request.get("/", { headers: apiHeaders, maxRedirects: 0 })).status()).toBe(302);
+    expect((await request.post("/login", { form: credentials })).status()).toBe(400);
+    const file = await upload(request);
+    const csrf = await loginHttp(request);
+    expect((await request.post("/api/upload")).status()).toBe(401);
+    expect((await request.post("/drops/" + file.slug + "?handler=Delete", { form: {} })).status()).toBe(400);
+    expect(
+        (await request.post("/?handler=Delete", { form: { __RequestVerificationToken: csrf } })).status(),
+    ).toBe(404);
+    const response = await request.post("/?handler=Logout", {
+        form: { __RequestVerificationToken: csrf },
+        maxRedirects: 0,
+    });
+    expect(response.status()).toBe(302);
+    expect((await request.get(file.url, { maxRedirects: 0 })).status()).toBe(302);
+    expect((await request.get("/d/" + file.slug, { maxRedirects: 0 })).status()).toBe(302);
+});
+
+test("streamed file, SHA-256, range, disposition, and missing blob", async ({ request, server }) => {
+    const data = Buffer.from("0123456789");
+    const created = await upload(request, { name: "시험.txt", buffer: data });
+    expect(created).toEqual({
+        fileName: "시험.txt",
+        sizeBytes: 10,
+        slug: expect.any(String),
+        url: "/" + created.slug,
+    });
+    const db = new DatabaseSync(join(server.directory, "database.db"));
+    const row = db.prepare("SELECT * FROM Drops WHERE Slug=?").get(created.slug);
+    expect(row.IsPrivate).toBe(1);
+    expect(row.FileHash).toBe(createHash("sha256").update(data).digest("hex"));
+    expect(await readFile(join(server.directory, row.Location))).toEqual(data);
+    const csrf = await loginHttp(request);
+    const path = "/d/" + created.slug;
+    const res = await request.get(path + "?inline=true", { headers: { Range: "bytes=2-6" } });
+    expect(res.status()).toBe(206);
+    expect(await res.text()).toBe("23456");
+    expect(res.headers()["content-range"]).toBe("bytes 2-6/10");
+    expect(res.headers()["content-disposition"]).toContain("inline;");
+    expect(res.headers()["content-disposition"]).toContain(
+        "filename*=UTF-8''" + encodeURIComponent("시험.txt"),
+    );
+    expect((await request.head(path)).headers()["content-length"]).toBe("10");
+    expect((await request.get(path, { headers: { Range: "bytes=22-" } })).status()).toBe(416);
+    expect((await request.get(path)).headers()["content-disposition"]).toContain("attachment;");
+    const active = await upload(request, { mimeType: "image/svg+xml", name: "drawing.svg" });
+    expect(
+        (await request.get("/d/" + active.slug + "?inline=true")).headers()["content-disposition"],
+    ).toContain("attachment;");
+    const recovery = "/drops/" + created.slug + "?handler=RecoveryState&id=" + row.Id;
+    const renamed = await request.post("/drops/" + created.slug + "?handler=Slug", {
+        form: { SlugInput: "fixed-url", __RequestVerificationToken: csrf },
+        maxRedirects: 0,
+    });
+    expect(renamed.headers().location).toBe("/drops/fixed-url");
+    expect((await request.get(recovery)).headers()["x-drop-location"]).toBe("/drops/fixed-url");
+    await request.post("/drops/fixed-url?handler=Delete", { form: { __RequestVerificationToken: csrf } });
+    expect((await request.get(recovery)).headers()["x-drop-exists"]).toBe("false");
+    expect(await readdir(server.directory)).not.toContain(row.Location);
+    const other = db.prepare("SELECT Location FROM Drops WHERE Slug=?").get(active.slug);
+    await unlink(join(server.directory, other.Location));
+    expect((await request.get("/d/" + active.slug)).status()).toBe(404);
+    db.close();
+});
+
+function chunked(url, body) {
+    return new Promise((resolve, reject) => {
+        const req = httpRequest(
+            url,
+            {
+                method: "POST",
+                headers: {
+                    ...apiHeaders,
+                    "content-type": "multipart/form-data; boundary=test",
+                    "transfer-encoding": "chunked",
+                },
+            },
+            (res) => {
+                res.resume();
+                res.on("end", () => resolve(res.statusCode));
+            },
+        );
+        req.on("error", reject);
+        req.write(body.subarray(0, 100));
+        req.end(body.subarray(100));
+    });
+}
+
+test("malformed, unauthorized and oversized uploads leave neither rows nor files", async ({
+    request,
+    server,
+}) => {
+    const baseline = await readdir(server.directory);
+    const fields = {
+        file: { name: "a.txt", mimeType: "text/plain", buffer: Buffer.from("data") },
+        unknown: "x",
+    };
+    expect((await request.post("/api/upload", { headers: apiHeaders, multipart: fields })).status()).toBe(
+        400,
+    );
+    const first = await token(request);
+    await loginHttp(request);
+    expect(
+        (
+            await request.post("/upload", {
+                multipart: { File: fields.file, __RequestVerificationToken: first },
+            })
+        ).status(),
+    ).toBe(400);
+    expect(
+        (
+            await request.post("/upload", {
+                multipart: { __RequestVerificationToken: first, File: fields.file },
+            })
+        ).status(),
+    ).toBe(400);
+    const tooLarge = Buffer.alloc(1048577, 97);
+    const prefix = Buffer.from(
+        '--test\r\nContent-Disposition: form-data; name="file"; filename="a.txt"\r\n\r\n',
+    );
+    const end = Buffer.from("\r\n--test--\r\n");
+    expect(await chunked(server.url + "/api/upload", Buffer.concat([prefix, tooLarge, end]))).toBe(413);
+    expect(await chunked(server.url + "/api/upload", Buffer.concat([prefix, Buffer.from("partial")]))).toBe(
+        400,
+    );
+    expect(
+        (
+            await request.post("/api/upload", {
+                headers: apiHeaders,
+                multipart: { file: { ...fields.file, buffer: tooLarge } },
+            })
+        ).status(),
+    ).toBe(413);
+    expect(await readdir(server.directory)).toEqual(baseline);
+    const db = new DatabaseSync(join(server.directory, "database.db"));
+    expect(db.prepare("SELECT count(*) AS n FROM Drops").get().n).toBe(0);
+    db.close();
+});
+
+test("existing EF database and blob survive upgrade, edits and restart", async ({
+    directory,
+    playwright,
+}) => {
+    const volume = join(directory, "previous");
+    await mkdir(volume);
+    const db = new DatabaseSync(join(volume, "database.db"));
+    db.exec(`CREATE TABLE "__EFMigrationsHistory" ("MigrationId" TEXT PRIMARY KEY, "ProductVersion" TEXT NOT NULL);
+        INSERT INTO "__EFMigrationsHistory" VALUES ('20260725230618_InitialCreate','10.0.0');
+        CREATE TABLE Drops(Id TEXT NOT NULL PRIMARY KEY, Slug TEXT NOT NULL, Description TEXT,
+        IsPrivate INTEGER NOT NULL, DropPasswordHash TEXT, IsFavorite INTEGER NOT NULL,
+        FileName TEXT NOT NULL,FileHash TEXT NOT NULL,FileSizeBytes INTEGER NOT NULL,ContentType TEXT NOT NULL,
+        Location TEXT NOT NULL,CreatedAt TEXT NOT NULL,UpdatedAt TEXT,
+        CONSTRAINT CK_Drops_PrivateHasNoPassword CHECK(IsPrivate=0 OR DropPasswordHash IS NULL));
+        CREATE UNIQUE INDEX IX_Drops_Slug ON Drops(Slug);`);
+    const id = "01020304-aaaa-bbbb-cccc-010203040506",
+        location = "11aa22bb33cc44dd55ee66ff77aa88bb";
+    const bytes = Buffer.from("from the old volume");
+    db.prepare("INSERT INTO Drops VALUES(?,?,?,0,?,1,?,?,?,?,?,?,NULL)").run(
+        id,
+        "original",
+        "old metadata",
+        ownerHash,
+        "원본.txt",
+        createHash("sha256").update(bytes).digest("hex"),
+        bytes.length,
+        "text/plain",
+        location,
+        "2026-01-02 03:04:05.1234567",
+    );
+    db.close();
+    await writeFile(join(volume, location), bytes);
+    let server = await startServer(volume);
+    let client = await playwright.request.newContext({ baseURL: server.url });
+    try {
+        const lock = await client.get("/original");
+        expect(lock.status()).toBe(401);
+        expect(await lock.text()).not.toContain("원본.txt");
+        const csrf = await token(client, "/original");
+        const grant = await client.post("/original?handler=Unlock", {
+            form: { DropPassword: "password", __RequestVerificationToken: csrf },
+            maxRedirects: 0,
+        });
+        expect(grant.status()).toBe(302);
+        expect(await (await client.get("/d/original")).body()).toEqual(bytes);
+        const ownerCsrf = await loginHttp(client);
+        await client.post("/drops/original?handler=Metadata", {
+            form: { DescriptionInput: "after upgrade", __RequestVerificationToken: ownerCsrf },
+        });
+        const state = await client.storageState();
+        await client.dispose();
+        await server.stop();
+        server = await startServer(volume);
+        client = await playwright.request.newContext({ baseURL: server.url, storageState: state });
+        expect((await client.get("/drops/original", { maxRedirects: 0 })).status()).toBe(200);
+        const check = new DatabaseSync(join(volume, "database.db"));
+        expect(check.prepare("SELECT Id,Description,IsFavorite,Location FROM Drops").get()).toEqual({
+            Id: id.toUpperCase(),
+            Description: "after upgrade",
+            IsFavorite: 1,
+            Location: location,
+        });
+        expect(check.prepare("SELECT count(*) AS n FROM __EFMigrationsHistory").get().n).toBe(1);
+        check.close();
+    } finally {
+        await client.dispose();
+        await server.stop();
+    }
+});
+
+test("locale negotiation, safe return location and immutable assets", async ({ request }) => {
+    const login = await request.get("/login", {
+        headers: { "Accept-Language": "fr, zh;q=0.9, ko-KR;q=0.8, en;q=0.5" },
+    });
+    expect(login.headers()["content-language"]).toBe("ko");
+    const markup = await login.text();
+    const nonce = /'nonce-([^']+)'/.exec(login.headers()["content-security-policy"])[1];
+    expect(markup).toContain('nonce="' + nonce + '"');
+    const fonts = [...markup.matchAll(/url\("([^"]+\.woff2)"\)/g)];
+    expect(fonts).toHaveLength(4);
+    for (const [, font] of fonts) {
+        const { headers, status } = await request
+            .get(font)
+            .then((r) => ({ headers: r.headers(), status: r.status() }));
+        expect(status).toBe(200);
+        expect(headers["cache-control"]).toContain("immutable");
+        expect((await request.get(font, { headers: { "if-none-match": headers.etag } })).status()).toBe(304);
+    }
+    const csrf = await token(request);
+    const response = await request.post("/login", {
+        form: { ...credentials, __RequestVerificationToken: csrf, ReturnUrl: "//invalid.example" },
+        maxRedirects: 0,
+    });
+    expect(response.headers().location).toBe("/");
+});
+
+test("multipart filenames, repeated metadata and field validation", async ({ request, server }) => {
+    const boundary = "data";
+    const part = (disposition, body) =>
+        "--data\r\nContent-Disposition: " + disposition + "\r\n\r\n" + body + "\r\n";
+    const data =
+        part('form-data; name="Description"', "first") +
+        part(
+            `form-data; name="FiLe"; filename="fallback.txt"; filename*=UTF-8''C%3A%5Cdir%5C%ED%8C%8C%EC%9D%BC.txt`,
+            "data",
+        ) +
+        part('form-data; name="description"', " last ") +
+        "--data--\r\n";
+    const headers = { ...apiHeaders, "content-type": "multipart/form-data; boundary=" + boundary };
+    const response = await request.post("/api/upload", { headers, data });
+    expect(response.status()).toBe(200);
+    const created = await response.json();
+    expect(created.fileName).toBe("파일.txt");
+    const db = new DatabaseSync(join(server.directory, "database.db"));
+    expect(db.prepare("SELECT Description FROM Drops WHERE Slug=?").get(created.slug).Description).toBe(
+        " last ",
+    );
+    db.close();
+    const bad = part('attachment; name="file"; filename="invalid.txt"', "bad") + "--data--\r\n";
+    expect((await request.post("/api/upload", { headers, data: bad })).status()).toBe(400);
+});
+
+test("parallel updates preserve independent fields and a conflicting URL leaves both drops intact", async ({
+    request,
+    server,
+}) => {
+    const first = await upload(request);
+    const second = await upload(request);
+    const csrf = await loginHttp(request);
+    const modify = (handler, fields) =>
+        request.post("/drops/" + first.slug + "?handler=" + handler, {
+            form: { __RequestVerificationToken: csrf, ...fields },
+            headers: { "HX-Request": "true" },
+        });
+    const changes = await Promise.all([
+        modify("Favorite", { IsFavorite: "true" }),
+        modify("Metadata", { DescriptionInput: " <문서> & notes " }),
+        modify("Access", { Access: "public" }),
+    ]);
+    expect(changes.map((r) => r.headers()["x-drop-outcome"])).toEqual(["changed", "changed", "changed"]);
+    const collision = await modify("Slug", { SlugInput: second.slug });
+    expect(collision.headers()["x-drop-outcome"]).toBe("invalid");
+    const db = new DatabaseSync(join(server.directory, "database.db"));
+    expect(
+        db.prepare("SELECT IsFavorite,Description,IsPrivate FROM Drops WHERE Slug=?").get(first.slug),
+    ).toEqual({ IsFavorite: 1, Description: "<문서> & notes", IsPrivate: 0 });
+    expect(db.prepare("SELECT count(*) AS total FROM Drops").get().total).toBe(2);
+    db.close();
+    const html = await (await request.get(first.url)).text();
+    expect(html).toContain("&lt;문서&gt; &amp; notes");
+    expect(html).not.toContain("<문서>");
+});
+
+test("changing access revokes an old unlock cookie and a bad password cannot renew it", async ({
+    request,
+    playwright,
+    baseURL,
+}) => {
+    const file = await upload(request);
+    const csrf = await loginHttp(request);
+    const access = (mode, password) =>
+        request.post("/drops/" + file.slug + "?handler=Access", {
+            form: { __RequestVerificationToken: csrf, Access: mode, NewDropPassword: password },
+        });
+    await access("password", "first");
+    const visitor = await playwright.request.newContext({ baseURL });
+    try {
+        const guestCsrf = await token(visitor, file.url);
+        const unlock = (password) =>
+            visitor.post(file.url + "?handler=Unlock", {
+                form: { __RequestVerificationToken: guestCsrf, DropPassword: password },
+                maxRedirects: 0,
+            });
+        expect((await unlock("first")).status()).toBe(302);
+        expect((await unlock("wrong")).status()).toBe(401);
+        expect((await visitor.get("/d/" + file.slug)).status()).toBe(200);
+        await access("private", "");
+        expect((await visitor.get("/d/" + file.slug, { maxRedirects: 0 })).status()).toBe(302);
+        await access("password", "second");
+        expect((await visitor.get("/d/" + file.slug)).status()).toBe(401);
+        expect((await unlock("second")).status()).toBe(302);
+    } finally {
+        await visitor.dispose();
+    }
+});

@@ -1,0 +1,45 @@
+<section id="drop-detail" class="td-section" data-drop-slug="{{ drop.slug }}"
+         data-recovery-state-url="/drops/{{ drop.slug|urlencode }}?handler=RecoveryState&amp;id={{ drop.id }}"
+         data-shared-state-url="/drops/{{ drop.slug|urlencode }}?handler=SharedState"
+         data-favorite-state-url="/drops/{{ drop.slug|urlencode }}?handler=FavoriteState">
+    <div class="td-section-body">
+        <div class="td-section-header">
+            {% include "heading.html" %}
+            <div class="td-toolbar" data-i18n-aria-label="Manage" aria-label="{{ t("Manage") }}">
+                {% include "access.html" %}
+                <span class="td-toolbar-divider" aria-hidden="true"></span>
+                <div class="td-menu">
+                    <button id="drop-actions-toggle" type="button" class="td-row-action" data-menu-toggle
+                            aria-haspopup="menu" aria-expanded="false" aria-controls="drop-actions" data-i18n-tooltip="Actions" data-tooltip="{{ t("Actions") }}" data-i18n-aria-label="Actions" aria-label="{{ t("Actions") }}">
+                        {{ icon("DotsThreeOutline") }}
+                    </button>
+                    <div id="drop-actions" class="td-menu-items" role="menu" data-i18n-aria-label="Actions" aria-label="{{ t("Actions") }}">
+                        {% include "favorite.html" %}
+                        {% include "descriptionmenuitem.html" %}
+                        <button id="slug-open" type="button" role="menuitem" tabindex="-1" data-dialog-open="url-dialog">
+                            {{ icon("LinkOutline") }}<span data-i18n-text="Url">{{ t("Url") }}</span>
+                        </button>
+                        <div class="td-menu-separator" role="separator"></div>
+                        <button id="delete-open" type="button" role="menuitem" tabindex="-1" class="td-menu-danger" data-dialog-open="delete-dialog">
+                            {{ icon("TrashBinOutline") }}<span data-i18n-text="Delete">{{ t("Delete") }}</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <p data-operation-error="favorite" class="text-sm text-error" role="alert" hidden></p>
+        <div id="favorite-recovery" class="flex gap-2 my-2" hidden>
+            <button type="button" class="btn btn-sm" data-favorite-recheck data-i18n-text="Favorite.Recheck">{{ t("Favorite.Recheck") }}</button>
+            <button type="button" class="btn btn-sm" data-favorite-retry data-i18n-text="Favorite.Retry">{{ t("Favorite.Retry") }}</button>
+        </div>
+        <p data-operation-error="access" class="text-sm text-error" role="alert" hidden></p>
+        <p data-operation-error="shared" class="text-sm text-error" role="alert" hidden></p>
+        <p id="drop-navigation-status" class="td-muted text-sm" role="status" hidden data-i18n-text="Operation.Wait">{{ t("Operation.Wait") }}</p>
+        {% include "descriptioneditor.html" %}
+        {% include "preview.html" %}
+    </div>
+</section>
+{% include "passworddialog.html" %}
+{% include "urldialog.html" %}
+{% include "deletedialog.html" %}
+<noscript><style>.td-dialog { display: block; position: static; margin: 0.75rem 0; width: 100%; max-width: none; } .td-toolbar button[type=button], [data-dialog-close] { display: none; } .td-toolbar .td-menu-items { display: flex !important; position: static; flex-direction: row; border: 0; box-shadow: none; padding: 0; min-width: 0; } .td-access-hint { display: none; } .td-description, .td-description-form { display: block !important; } .td-description > .td-preview-description, [data-description-cancel], .td-description-hint { display: none !important; }</style></noscript>

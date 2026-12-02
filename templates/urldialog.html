@@ -1,0 +1,19 @@
+<dialog id="url-dialog" class="td-dialog" aria-labelledby="url-title" {% if part == "slug" %}hx-swap-oob="outerHTML"{% endif %} {% if slug_error %}open{% endif %}>
+    <div class="td-dialog-header">
+        <h2 id="url-title" data-i18n-text="Url">{{ t("Url") }}</h2>
+        <button type="button" class="td-row-action" data-dialog-close data-i18n-aria-label="Close" aria-label="{{ t("Close") }}">{{ icon("CloseOutline") }}</button>
+    </div>
+    <div class="td-dialog-body space-y-4">
+        {% include "sharelink.html" %}
+        <p data-operation-error="slug" class="text-sm text-error" role="alert" hidden></p>
+        <form method="post" hx-post="/drops/{{ drop.slug|urlencode }}?handler=Slug" hx-swap="none" data-drop-action="slug" action="/drops/{{ drop.slug|urlencode }}?handler=Slug">
+        <input type="hidden" name="__RequestVerificationToken" value="{{ csrf }}" />
+            <div class="td-fieldset">
+                <label class="td-label" for="SlugInput" data-i18n-text="Url.Change">{{ t("Url.Change") }}</label>
+                <input aria-describedby="slug-error" class="input w-full" maxlength="64" autocomplete="off" required id="SlugInput" name="SlugInput" value="{{ slug_input }}" {% if slug_error %}aria-invalid="true"{% endif %}>
+                <span id="slug-error" class="text-sm text-error" data-i18n-text="{{ slug_error }}">{{ t(slug_error) }}</span>
+            </div>
+            <button type="submit" class="btn btn-primary w-full" data-i18n-text="Change">{{ t("Change") }}</button>
+        </form>
+    </div>
+</dialog>

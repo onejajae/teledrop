@@ -1,9 +1,6 @@
-# .NET build output
-bin/
-obj/
-*.user
-*.suo
-*.userosscache
+/target/
+/ui/test-results/
+/ui/playwright-report/
 
 # environment
 .env
@@ -21,9 +18,9 @@ obj/
 
 # node — 생성된 CSS는 커밋하고, htmx·PDF.js·Pretendard는 npm 설치 때 복사한다 (docs/DESIGN.md '개발 명령' 참고)
 node_modules/
-src/Teledrop.Infrastructure/wwwroot/js/htmx.min.js
-src/Teledrop.Infrastructure/wwwroot/js/pdfjs/
-src/Teledrop.Infrastructure/wwwroot/fonts/
+ui/wwwroot/js/htmx.min.js
+ui/wwwroot/js/pdfjs/
+ui/wwwroot/fonts/
 
 # teledrop default share directory
 share/

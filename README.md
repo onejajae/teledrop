@@ -76,14 +76,14 @@ docker run --detach \
 
 * Running behind a reverse proxy
 
-> Add this entry to the existing environment variable list in `compose.yml` to preserve the original client IP and request scheme.
+> Add this entry to the existing environment variable list in `compose.yml` to use the original request scheme for share URLs and secure cookies.
 >
 > ```yaml
 > environment:
 >   - ASPNETCORE_FORWARDEDHEADERS_ENABLED=true
 > ```
 >
-> Disabled by default. When enabled, it trusts `X-Forwarded-For` and `X-Forwarded-Proto` from all proxies. Make the application reachable only through your proxy, and configure the proxy to set forwarded headers correctly.
+> Disabled by default. When enabled, it trusts `X-Forwarded-Proto` from all proxies. Make the application reachable only through your proxy, and configure the proxy to set forwarded headers correctly.
 
 * Enabling API uploads
 
@@ -129,3 +129,19 @@ docker run --rm -it teledrop:local hash-password
 ```
 
 Replace the image name in the run examples with `teledrop:local`.
+
+## Run the Rust server locally
+
+Install rustup and Node.js 24, then run these commands from the repository root. The password command prompts twice and prints the Argon2id hash.
+
+```sh
+npm --prefix ui ci
+cargo build --locked --release
+export WEB_USERNAME=owner
+export WEB_PASSWORD="$(target/release/teledrop hash-password)"
+SHARE_DIRECTORY=.local/share TELEDROP_LISTEN=127.0.0.1:8080 target/release/teledrop
+```
+
+Open `http://127.0.0.1:8080`. To upgrade from the .NET version, point the server at the same share directory and `database.db`. Files, share links, descriptions, favorites and password hashes carry over. Set `TELEDROP_DATABASE` to the database path if it lives elsewhere. Owners sign in once after the upgrade. Visitors enter their password once again on protected links.
+
+[Development and testing](docs/testing.md)

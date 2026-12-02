@@ -1,0 +1,16 @@
+{% if part == "favorite" %}
+    {% include "favorite.html" %}
+{% elif part == "access" %}
+    {% include "access.html" %}
+    {% include "passworddialog.html" %}
+{% elif part == "metadata" %}
+    {% include "descriptioneditor.html" %}
+    {% include "descriptionmenuitem.html" %}
+{% elif part == "slug" %}
+    {% include "urldialog.html" %}
+{% elif part == "shared" %}
+    {% include "sharelink.html" %}
+{% elif part == "recovery" %}
+    {% include "access.html" %}
+    {% include "sharelink.html" %}
+{% endif %}

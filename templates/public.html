@@ -1,0 +1,33 @@
+<div id="public-drop">
+{% if locked %}
+    <section class="td-section">
+        <div class="td-section-body">
+            <form data-public-unlock hx-post="/{{ slug|urlencode }}?handler=Unlock" hx-target="#public-drop" hx-swap="outerHTML" hx-push-url="false" method="post" class="td-lock-form" action="/{{ slug|urlencode }}?handler=Unlock">
+        <input type="hidden" name="__RequestVerificationToken" value="{{ csrf }}" />
+                <h1><label for="DropPassword" data-i18n-text="Password.Enter">{{ t("Password.Enter") }}</label></h1>
+                <input type="password" class="input w-full" autocomplete="current-password" required id="DropPassword" name="DropPassword" {% if unlock_error %}aria-invalid="true"{% endif %} {% if unlock_error %}aria-describedby="unlock-error"{% endif %} data-i18n-placeholder="Password" placeholder="{{ t("Password") }}">
+                {% if unlock_error %}
+                    <p id="unlock-error" class="text-sm text-error mb-3" role="alert" data-i18n-text="Password.Incorrect">{{ t("Password.Incorrect") }}</p>
+                {% endif %}
+                <p data-public-error class="text-sm text-error" role="alert" hidden></p>
+                <button type="submit" class="btn btn-sm btn-outline btn-pill" data-i18n-text="Confirm">{{ t("Confirm") }}</button>
+            </form>
+        </div>
+    </section>
+{% elif drop %}
+    <section class="td-section">
+        <div class="td-section-body">
+            <div class="td-section-header">
+                <h1 id="public-drop-heading" tabindex="-1" class="td-section-title truncate" title="{{ drop.name }}">{{ drop.name }}</h1>
+                {% if owner %}
+                    <a class="td-row-action" href="/drops/{{ drop.slug|urlencode }}" data-i18n-aria-label="Manage" aria-label="{{ t("Manage") }}" data-i18n-tooltip="Manage" data-tooltip="{{ t("Manage") }}">
+                        {{ icon("PenOutline") }}
+                    </a>
+                {% endif %}
+            </div>
+            {% include "preview.html" %}
+        </div>
+    </section>
+{% endif %}
+
+</div>

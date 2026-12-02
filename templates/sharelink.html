@@ -1,0 +1,7 @@
+<div id="drop-share-state" class="space-y-4" {% if part in ["shared","recovery"] %}hx-swap-oob="outerHTML"{% endif %}>
+    <p class="td-muted text-sm" data-i18n-text="{{ ("Share.Private" if drop.private else ("Share.Public" if drop.level != "Password" else "Share.Password")) }}">{{ t(("Share.Private" if drop.private else ("Share.Public" if drop.level != "Password" else "Share.Password"))) }}</p>
+    <div class="flex gap-2">
+        <input id="share-link" class="input min-w-0 flex-1" value="{{ origin ~ "/" ~ (drop.slug|urlencode) }}" readonly data-i18n-aria-label="{{ ("Share.OwnerLink" if drop.private else "Share.Link") }}" aria-label="{{ t(("Share.OwnerLink" if drop.private else "Share.Link")) }}">
+        <button id="copy-share-link" type="button" class="btn btn-sm" data-i18n-text="Copy">{{ t("Copy") }}</button>
+    </div>
+</div>

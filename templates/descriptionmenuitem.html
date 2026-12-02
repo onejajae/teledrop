@@ -1,0 +1,4 @@
+{% set label = "Description.Edit" if drop.description else "Description.Add" %}
+<button id="metadata-open" type="button" role="menuitem" tabindex="-1" data-description-edit {% if part == "metadata" %}hx-swap-oob="outerHTML"{% endif %}>
+    {{ icon("PenOutline") }}<span data-i18n-text="{{ label }}">{{ t(label) }}</span>
+</button>
