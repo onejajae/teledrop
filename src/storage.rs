@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, bail};
-use rand::{Rng, RngCore};
+use rand::{RngExt, TryRng, rngs::SysRng};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, params, params_from_iter};
 use serde::Serialize;
 use std::{
@@ -121,7 +121,7 @@ impl Store {
                 let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
                 tx.execute_batch(include_str!("schema.sql"))?;
                 let mut key = [0; 32];
-                rand::rngs::OsRng.fill_bytes(&mut key);
+                SysRng.try_fill_bytes(&mut key)?;
                 tx.execute(
                     "INSERT OR IGNORE INTO TeledropKeys(Id,Secret) VALUES(1,?)",
                     [key.as_slice()],
@@ -255,14 +255,14 @@ impl Store {
             let id = Uuid::new_v4().to_string().to_uppercase();
             let location = Uuid::new_v4().simple().to_string();
             let dest = upload.temp.parent().context("upload directory")?.join(&location);
-            let mut rng = rand::thread_rng();
+            let mut rng = rand::rng();
             for attempt in 0..24 {
                 use crate::words::{ADJECTIVES, NOUNS};
-                let adjective = ADJECTIVES[rng.gen_range(0..ADJECTIVES.len())];
-                let noun = NOUNS[rng.gen_range(0..NOUNS.len())];
+                let adjective = ADJECTIVES[rng.random_range(0..ADJECTIVES.len())];
+                let noun = NOUNS[rng.random_range(0..NOUNS.len())];
                 let mut slug = format!("{adjective}-{noun}");
                 if attempt >= 12 {
-                    slug.push_str(&format!("-{:08x}", rng.r#gen::<u32>()));
+                    slug.push_str(&format!("-{:08x}", rng.random::<u32>()));
                 }
                 let changed = tx.execute(
                     "INSERT INTO Drops(Id, Slug, Description, IsPrivate, IsFavorite, FileName,

@@ -7,10 +7,16 @@ RUN npm ci --ignore-scripts --omit=optional && node scripts/vendor.mjs
 FROM rust:1.100-bookworm AS build
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
+# Keep compiled dependencies in a reusable layer. Drop the stub and its
+# fingerprints so every source or embedded template change builds the real app.
+RUN mkdir src && echo 'fn main() {}' > src/main.rs \
+    && cargo build --locked --release \
+    && cargo clean --release --package teledrop \
+    && rm src/main.rs
 COPY src/ src/
 COPY templates/ templates/
 COPY locales/ locales/
-RUN cargo build --locked --release && mkdir -p /runtime/share
+RUN cargo build --frozen --release && mkdir -p /runtime/share
 
 FROM debian:bookworm-slim
 WORKDIR /app

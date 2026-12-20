@@ -8,7 +8,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use std::{path::PathBuf, time::SystemTime};
+use std::{io::ErrorKind, path::PathBuf, time::SystemTime};
 use tower_http::services::ServeFile;
 
 fn http_date(headers: &HeaderMap, name: header::HeaderName) -> Option<SystemTime> {
@@ -88,11 +88,15 @@ pub async fn serve(
     inline: bool,
 ) -> HttpResult<Response> {
     prepare_request(&path, request.headers_mut()).await;
-    let mut r = ServeFile::new(path)
-        .try_call(request)
-        .await
-        .map_err(anyhow::Error::from)?
-        .into_response();
+    let mut r = match ServeFile::new(path).try_call(request).await {
+        Ok(response) => response.into_response(),
+        Err(e) => match e.kind() {
+            ErrorKind::NotFound | ErrorKind::NotADirectory | ErrorKind::PermissionDenied => {
+                return Err(StatusCode::NOT_FOUND.into());
+            }
+            _ => return Err(anyhow::Error::from(e).into()),
+        },
+    };
     // ServeFile represents an empty file as "bytes 0-0/0". No byte exists at offset zero.
     if r.status() == StatusCode::PARTIAL_CONTENT
         && r.headers()

@@ -122,7 +122,12 @@ test("streamed file, SHA-256, range, disposition, and missing blob", async ({ re
     expect(await readdir(server.directory)).not.toContain(row.Location);
     const other = db.prepare("SELECT Location FROM Drops WHERE Slug=?").get(active.slug);
     await unlink(join(server.directory, other.Location));
-    expect((await request.get("/d/" + active.slug)).status()).toBe(404);
+    const missing = "/d/" + active.slug;
+    expect((await request.get(missing)).status()).toBe(404);
+    expect((await request.head(missing)).status()).toBe(404);
+    const retry = await request.get(missing + "?inline=true", { headers: { Range: "bytes=2-" } });
+    expect(retry.status()).toBe(404);
+    expect(retry.headers()["content-range"]).toBeUndefined();
     db.close();
 });
 

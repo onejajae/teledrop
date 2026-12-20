@@ -2,7 +2,7 @@ use crate::{App, Fields, HttpResult, security::Client};
 use axum::response::{Html, IntoResponse, Response};
 use chrono::{Local, NaiveDateTime};
 use include_dir::{Dir, include_dir};
-use minijinja::{Environment, State, Value};
+use minijinja::{Environment, State, Value, value::Serde};
 use serde_json::{Value as Json, json};
 use std::{collections::HashMap, sync::LazyLock};
 
@@ -74,15 +74,13 @@ fn file_size(bytes: i64) -> String {
     )
 }
 // Stored UTC timestamps can have different levels of fractional precision.
-fn upload_time(raw: &str) -> Value {
+fn upload_time(raw: &str) -> Serde<Json> {
     let normalized = raw.trim_end_matches('Z').replace('T', " ");
     let Ok(utc) = NaiveDateTime::parse_from_str(&normalized, "%Y-%m-%d %H:%M:%S%.f") else {
-        return Value::from_serialize(
-            json!({"iso":raw, "utc":raw, "local_short":raw, "local_full":raw}),
-        );
+        return Serde(json!({"iso":raw, "utc":raw, "local_short":raw, "local_full":raw}));
     };
     let local = utc.and_utc().with_timezone(&Local);
-    Value::from_serialize(json!({
+    Serde(json!({
         "iso": format!("{}.{:07}Z", utc.format("%Y-%m-%dT%H:%M:%S"), utc.and_utc().timestamp_subsec_nanos() / 100),
         "utc": utc.format("%Y-%m-%d %H:%M:%SZ").to_string(),
         "local_short": local.format("%Y-%m-%d %H:%M").to_string(),
@@ -105,16 +103,16 @@ pub fn environment(aliases: HashMap<String, String>) -> anyhow::Result<Environme
             minijinja::escape_formatter(out, state, value)
         }
     });
-    env.add_global("catalogs", Value::from_serialize(&*CATALOGS));
+    env.add_global("catalogs", Serde(&*CATALOGS));
     env.add_global(
         "levels",
-        Value::from_serialize(
+        Serde(
             json!({"Private":"EyeSlashOutline","Public":"GlobeOutline","Password":"LockOutline"}),
         ),
     );
     env.add_global(
         "sorts",
-        Value::from_serialize([
+        Serde([
             ["created_at", "Sort.Date"],
             ["name", "Sort.Name"],
             ["size", "Sort.Size"],
@@ -268,7 +266,7 @@ impl App {
         let body = self
             .views
             .get_template(&template)
-            .and_then(|t| t.render(base))
+            .and_then(|t| t.render(Serde(base)))
             .map_err(anyhow::Error::from)?;
         Ok(Html(body).into_response())
     }

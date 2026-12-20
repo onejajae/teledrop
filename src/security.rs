@@ -1,8 +1,5 @@
 use crate::App;
-use argon2::{
-    Algorithm, Argon2, Params, PasswordHash, PasswordHasher, Version,
-    password_hash::{SaltString, rand_core::OsRng},
-};
+use argon2::{Algorithm, Argon2, Params, PasswordHash, PasswordHasher, Version};
 use axum::{
     extract::{ConnectInfo, OriginalUri, Request, State},
     http::{HeaderMap, HeaderValue, header},
@@ -10,8 +7,8 @@ use axum::{
     response::Response,
 };
 use chrono::Utc;
-use hmac::{Hmac, Mac};
-use rand::RngCore;
+use hmac::{Hmac, KeyInit, Mac};
+use rand::{TryRng, rngs::SysRng};
 use sha2::{Digest, Sha256};
 use std::{
     ffi::CString,
@@ -33,9 +30,7 @@ pub fn hash(password: &str) -> anyhow::Result<String> {
         Version::V0x13,
         Params::new(65536, 3, 1, None)?,
     );
-    Ok(argon
-        .hash_password(password.as_bytes(), &SaltString::generate(&mut OsRng))?
-        .to_string())
+    Ok(argon.hash_password(password.as_bytes())?.to_string())
 }
 pub fn verify(encoded: &str, password: &str) -> bool {
     let Ok(parsed) = PasswordHash::new(encoded) else {
@@ -143,7 +138,9 @@ pub fn hash_command(args: &[String]) -> anyhow::Result<i32> {
 
 pub fn random() -> String {
     let mut bytes = [0; 32];
-    OsRng.fill_bytes(&mut bytes);
+    SysRng
+        .try_fill_bytes(&mut bytes)
+        .expect("OS randomness unavailable");
     hex::encode(bytes)
 }
 pub fn equal(a: &str, b: &str) -> bool {
@@ -397,7 +394,7 @@ pub async fn middleware(State(app): State<App>, mut request: Request, next: Next
         request_id: format!(
             "00-{}-{:016x}-00",
             uuid::Uuid::new_v4().simple(),
-            OsRng.next_u64()
+            rand::random::<u64>()
         ),
         uri: original
             .path_and_query()

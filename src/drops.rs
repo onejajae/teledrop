@@ -118,7 +118,7 @@ impl App {
                     params![new, id, slug],
                 ) {
                     Err(rusqlite::Error::SqliteFailure(error, _))
-                        if error.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE => return Ok(Outcome::Taken),
+                        if error.extended_code.get() == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE => return Ok(Outcome::Taken),
                     other => other?,
                 },
                 Change::Delete => {
