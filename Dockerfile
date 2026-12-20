@@ -1,55 +1,27 @@
-# 1. web build
-FROM node:20-alpine AS web_builder
+FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS assets
+WORKDIR /ui
+COPY ui/package*.json ./
+COPY ui/scripts/ scripts/
+RUN npm ci --ignore-scripts --omit=optional && node scripts/vendor.mjs
 
-# set workdir
-WORKDIR /web
+FROM rust:1.100-bookworm AS build
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY src/ src/
+COPY templates/ templates/
+COPY locales/ locales/
+RUN cargo build --locked --release && mkdir -p /runtime/share
 
-# install packages
-COPY ./web/package*.json ./
-RUN npm install
-
-# copy web sources
-COPY ./web ./
-
-# web build
-RUN npm run build
-
-
-# python base image
-# FROM python:3.12-slim AS python_base
-FROM python:3.12-alpine AS python_base
-
-# 2. dependencies install
-FROM python_base AS dependency_builder
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
-ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
-
-# set workdir
-WORKDIR /teledrop
-
-# install packages
-COPY uv.lock pyproject.toml ./
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-install-project --no-dev
-
-
-# 3. deploy stage
-FROM python_base
-WORKDIR /teledrop
-
-# copy dependencies
-COPY --from=dependency_builder /teledrop ./
-
-# copy built web
-COPY --from=web_builder /web/build ./web/build
-
-# copy teledrop sources 
-COPY ./main.py .
-COPY ./api ./api
-
-# set path
-ENV PATH="/teledrop/.venv/bin:$PATH"
-
-# run
-EXPOSE 8000/tcp
-ENTRYPOINT ["uvicorn", "main:app", "--host", "0.0.0.0", "--no-server-header"]
+FROM debian:bookworm-slim
+WORKDIR /app
+ENV SHARE_DIRECTORY=/app/share \
+    TELEDROP_ASSETS=/app/ui/wwwroot
+# Use the same non-root UID for the share directory and server process.
+COPY --from=build --chown=1654:1654 /runtime/ /app/
+COPY --from=build /src/target/release/teledrop /usr/local/bin/teledrop
+COPY ui/wwwroot/ ui/wwwroot/
+COPY --from=assets /ui/wwwroot/ ui/wwwroot/
+VOLUME ["/app/share"]
+EXPOSE 8080
+USER 1654:1654
+ENTRYPOINT ["teledrop"]

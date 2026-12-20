@@ -1,6 +1,19 @@
-# common ignores (sharing gitignore and dockerignore) - pycache, envfile, etc..
-**/__pycache__/
-**/*.py[cod]
-*$py.class
-.env
-.env.*
+**
+!Cargo.toml
+!Cargo.lock
+!src/
+!src/*.rs
+!src/schema.sql
+!templates/
+!templates/**
+!locales/
+!locales/**
+!ui/
+!ui/package*.json
+!ui/scripts/
+!ui/scripts/**
+!ui/wwwroot/
+!ui/wwwroot/**
+ui/wwwroot/js/pdfjs/
+ui/wwwroot/js/htmx.min.js
+ui/wwwroot/fonts/

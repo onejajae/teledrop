@@ -1,0 +1,50 @@
+# 개발과 테스트
+
+저장소 루트에서 실행한다. Rust 버전은 `rust-toolchain.toml`에 고정되어 있다. SQLite와 네이티브 libargon2를 빌드하려면 C 컴파일러가 필요하다. 브라우저 자산과 테스트에는 Node.js 24와 npm을 쓴다.
+
+```sh
+npm --prefix ui ci
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+cargo build --locked --release
+ui/node_modules/.bin/playwright install --with-deps chromium
+npm --prefix ui test
+```
+
+스타일을 바꾼 뒤에는 `npm --prefix ui run build`로 `ui/wwwroot/css/app.css`를 갱신한다. 템플릿과 번역은 Rust 바이너리에 들어가므로 수정한 뒤에는 릴리스 바이너리도 다시 빌드한다. Playwright는 임시 공유 디렉터리와 로컬 임의 포트로 서버를 실행한다. 다른 실행 파일을 쓸 때는 `TELEDROP_TEST_BINARY`를 지정한다. 로컬 실행과 컨테이너 빌드는 [설치 문서](../README.ko.md)를 따른다.
+
+## 일곱 가지 결정의 회귀 검사
+
+| [설계 결정](DESIGN.md) | 검증할 동작 | 주된 검사 |
+| --- | --- | --- |
+| 1. 접근 URL | 업로드 뒤 주소 변경, 중복·예약어 거부, 재사용된 주소에서 이전 파일의 수정·삭제 방지 | [브라우저](../ui/tests/browser.spec.mjs), [저장소](../src/storage.rs) |
+| 2. 파일명과 메모 | 목록에서 본문을 제외하고 검색에는 포함, 긴 메모의 웹·API 처리 | [저장소](../src/storage.rs), [호환성](../ui/tests/compatibility.spec.mjs) |
+| 3. 공개 범위 | 비공개 생성, 소유자의 직접 접근, 비밀번호 확인과 변경, 기존 잠금 해제 무효화 | [HTTP](../ui/tests/http.spec.mjs), [브라우저](../ui/tests/browser.spec.mjs) |
+| 4. 소유자 세션 | 899초·900초 경계와 갱신 후 만료, 세션 쿠키 속성, Range·HEAD 갱신, 로그아웃, 별도 1시간 잠금 해제 | [인증](../src/security.rs), [HTTP](../ui/tests/http.spec.mjs) |
+| 5. 단축어 API | 키와 로그인 세션의 권한 분리, multipart 형식과 비공개 응답 | [HTTP](../ui/tests/http.spec.mjs) |
+| 6. 업로드 크기 | 미설정 시 프레임워크 한도 초과와 1 GiB 초과 요청 수락, 명시한 상한과 잘못된 설정, 연결 중단 후 임시 파일·DB 정리 | [HTTP](../ui/tests/http.spec.mjs), [호환성](../ui/tests/compatibility.spec.mjs) |
+| 7. 부분 갱신 | 검색 결과 2페이지의 목록과 스크롤 유지, 뒤로·앞으로 가기, 미디어와 초안, 늦은 응답·오류 복구, 중복 및 자동 제출 방지, JavaScript 없는 폼 | [파일 이동](../ui/tests/navigation.spec.mjs), [상호작용](../ui/tests/interactions.spec.mjs), [브라우저](../ui/tests/browser.spec.mjs) |
+
+파일 이동만 여러 브라우저에서 확인할 때는 다음 명령을 쓴다.
+
+```sh
+ui/node_modules/.bin/playwright install chromium firefox webkit
+npm --prefix ui test -- tests/navigation.spec.mjs --browser all
+```
+
+## 큰 파일과 실제 만료 시간 확인
+
+기본 테스트에서는 시각을 지정해 만료 경계를 검사한다. 업로드는 웹·API로 실제 3 MiB를 보내고, 1 GiB 초과 요청은 `Expect: 100-continue`로 수락 여부를 확인한다. 매번 큰 파일을 저장하거나 15분을 기다릴 필요가 없다.
+
+릴리스 전 실제 전송도 확인하려면 별도 DB와 임시 공유 디렉터리로 로컬 서버를 실행한다. 운영 데이터나 인증 정보는 쓰지 않는다.
+
+1. `MAX_UPLOAD_BYTES`를 생략한다. 웹과 API로 각각 1 GiB가 넘는 파일을 전송한다. 한쪽은 `Content-Length`를 보내고 다른 쪽은 청크 전송을 쓴다. 두 파일 모두 비공개인지, 원본과 저장된 파일의 크기와 SHA-256이 같은지 확인한다.
+2. 비공개 파일의 전송을 시작해 일부만 읽고 연결을 유지한다. 그때 받은 소유자 쿠키를 두 클라이언트에 복사한다. 하나는 그대로 두고 다른 하나는 2분 뒤 `Range` 요청을 보내 갱신 쿠키를 받는다.
+3. 최초 요청에서 15분이 조금 지난 시점에 두 클라이언트로 다시 `Range`를 요청한다. 가만히 둔 쪽은 로그인으로 이동하고 갱신한 쪽은 `206`으로 요청한 범위를 받는다. 처음 열어 둔 연결에서도 나머지를 읽고 원본 전체와 비교한다.
+
+## 그 밖의 회귀 범위
+
+Rust 테스트는 MIME, 파일 아이콘과 크기, 번역 키와 자리표시자, SQLite 초기화 실패 시 롤백, 파일 정리와 CLI를 검사한다. HTTP와 브라우저 테스트는 기존 DB 재시작, CSRF, 프록시와 언어 헤더, 수신 주소 설정, 범위 다운로드, 오류 추적, 정적 자산 캐시, 한국어·영어 전환, 모바일 배치, PDF 미리보기와 실패 시 다운로드를 포함한다.
+
+비밀번호 검증에는 기존 `p=1` 해시와 Node.js에서 독립적으로 생성한 `p=4` 해시를 사용한다. Rust에서는 공백·한글·NUL을 포함한 입력과 잘못된 해시를, HTTP에서는 로그인과 파일 잠금 해제의 성공·실패를 확인한다. 성능 비교는 같은 호스트에서 같은 테스트 해시를 쓰는 릴리스 컨테이너를 한 번에 하나씩 실행한다. 세 번 예열한 뒤 새 세션으로 15회 이상 로그인하고 `POST /login` 응답 시간과 CPU 사용량을 함께 비교한다.
