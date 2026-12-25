@@ -172,15 +172,3 @@ pub async fn upload_page(Extension(ctx): Extension<Client>) -> Response {
         challenge(&ctx)
     }
 }
-pub async fn error(
-    State(app): State<App>,
-    Extension(ctx): Extension<Client>,
-) -> HttpResult<Response> {
-    app.render(
-        &ctx,
-        "error",
-        json!({"request_id":ctx.request_id}),
-        &Fields::default(),
-    )
-    .await
-}

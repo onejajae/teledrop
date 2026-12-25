@@ -5,13 +5,12 @@ import {
     credentials,
     dropId,
     loginHttp,
-    ownerHash,
     startServer,
     token,
     upload,
 } from "./server.mjs";
 import { DatabaseSync } from "node:sqlite";
-import { mkdir, readdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { readdir, readFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { request as httpRequest } from "node:http";
@@ -189,78 +188,6 @@ test("malformed and unauthorized uploads leave neither rows nor files", async ({
     const db = new DatabaseSync(join(server.directory, "database.db"));
     expect(db.prepare("SELECT count(*) AS n FROM Drops").get().n).toBe(0);
     db.close();
-});
-
-test("an existing Drops table and file survive initialization, edits and restart", async ({
-    directory,
-    playwright,
-}) => {
-    const volume = join(directory, "previous");
-    await mkdir(volume);
-    const db = new DatabaseSync(join(volume, "database.db"));
-    db.exec(`CREATE TABLE "__EFMigrationsHistory" ("MigrationId" TEXT PRIMARY KEY, "ProductVersion" TEXT NOT NULL);
-        INSERT INTO "__EFMigrationsHistory" VALUES ('20260725230618_InitialCreate','10.0.0');
-        CREATE TABLE Drops(Id TEXT NOT NULL PRIMARY KEY, Slug TEXT NOT NULL, Description TEXT,
-        IsPrivate INTEGER NOT NULL, DropPasswordHash TEXT, IsFavorite INTEGER NOT NULL,
-        FileName TEXT NOT NULL,FileHash TEXT NOT NULL,FileSizeBytes INTEGER NOT NULL,ContentType TEXT NOT NULL,
-        Location TEXT NOT NULL,CreatedAt TEXT NOT NULL,UpdatedAt TEXT,
-        CONSTRAINT CK_Drops_PrivateHasNoPassword CHECK(IsPrivate=0 OR DropPasswordHash IS NULL));
-        CREATE UNIQUE INDEX IX_Drops_Slug ON Drops(Slug);`);
-    const id = "01020304-aaaa-bbbb-cccc-010203040506",
-        location = "11aa22bb33cc44dd55ee66ff77aa88bb";
-    const bytes = Buffer.from("from the old volume");
-    db.prepare("INSERT INTO Drops VALUES(?,?,?,0,?,1,?,?,?,?,?,?,?)").run(
-        id,
-        "original",
-        "old metadata",
-        ownerHash,
-        "원본.txt",
-        createHash("sha256").update(bytes).digest("hex"),
-        bytes.length,
-        "text/plain",
-        location,
-        "2026-01-02 03:04:05.1234567",
-        "2026-01-03 00:00:00",
-    );
-    db.close();
-    await writeFile(join(volume, location), bytes);
-    let server = await startServer(volume);
-    let client = await playwright.request.newContext({ baseURL: server.url });
-    try {
-        const lock = await client.get("/original");
-        expect(lock.status()).toBe(401);
-        expect(await lock.text()).not.toContain("원본.txt");
-        const csrf = await token(client, "/original");
-        const grant = await client.post("/original?handler=Unlock", {
-            form: { DropPassword: "password", __RequestVerificationToken: csrf },
-            maxRedirects: 0,
-        });
-        expect(grant.status()).toBe(302);
-        expect(await (await client.get("/d/original")).body()).toEqual(bytes);
-        const ownerCsrf = await loginHttp(client);
-        await client.post("/drops/original?handler=Metadata", {
-            form: { DropId: id, DescriptionInput: "after upgrade", __RequestVerificationToken: ownerCsrf },
-        });
-        const state = await client.storageState();
-        await client.dispose();
-        await server.stop();
-        server = await startServer(volume);
-        client = await playwright.request.newContext({ baseURL: server.url, storageState: state });
-        expect((await client.get("/drops/original", { maxRedirects: 0 })).status()).toBe(200);
-        const check = new DatabaseSync(join(volume, "database.db"));
-        expect(check.prepare("SELECT Id,Description,IsFavorite,Location,UpdatedAt FROM Drops").get()).toEqual({
-            Id: id.toUpperCase(),
-            Description: "after upgrade",
-            IsFavorite: 1,
-            Location: location,
-            UpdatedAt: "2026-01-03 00:00:00",
-        });
-        expect(check.prepare("SELECT count(*) AS n FROM __EFMigrationsHistory").get().n).toBe(1);
-        check.close();
-    } finally {
-        await client.dispose();
-        await server.stop();
-    }
 });
 
 test("locale negotiation, safe return location and immutable assets", async ({ request }) => {
@@ -477,8 +404,7 @@ test("a reused slug rejects stale forms", async ({ request, server }) => {
 
 test("repeated forwarding and language headers retain their wire order", async ({ directory }) => {
     const server = await startServer(directory, {
-        TELEDROP_FORWARDED_HEADERS: undefined,
-        ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true",
+        TELEDROP_FORWARDED_HEADERS: "true",
     });
     try {
         const headers = await new Promise((resolve, reject) => {
@@ -499,12 +425,11 @@ test("repeated forwarding and language headers retain their wire order", async (
     }
 });
 
-test("the explicit proxy setting takes precedence over the compatibility setting", async ({
+test("forwarded headers are ignored when the proxy setting is disabled", async ({
     directory, playwright,
 }) => {
     const server = await startServer(directory, {
         TELEDROP_FORWARDED_HEADERS: "false",
-        ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true",
     });
     const client = await playwright.request.newContext({ baseURL: server.url });
     try {

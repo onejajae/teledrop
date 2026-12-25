@@ -113,7 +113,7 @@ docker run --detach \
 >   - MAX_UPLOAD_BYTES=1073741824
 > ```
 >
-> The limit applies to both the file and the entire multipart body, so the effective file size limit is smaller. Existing settings still apply. To remove the limit, omit `MAX_UPLOAD_BYTES`. An empty value or `0` prevents startup. Check your reverse proxy limits and available storage as well.
+> The limit applies to both the file and the entire multipart body, so the effective file size limit is smaller. To remove the limit, omit `MAX_UPLOAD_BYTES`. An empty value or `0` prevents startup. Check your reverse proxy limits and available storage as well.
 
 * Automating password hash generation
 
@@ -156,8 +156,7 @@ Open `http://127.0.0.1:8080`.
 ### Storage and listening address
 
 - Set `TELEDROP_DATABASE` to the SQLite file path. It defaults to `share/database.db` relative to the working directory, or `/app/share/database.db` in the container. Changing `SHARE_DIRECTORY` alone leaves the database path unchanged.
-- When `TELEDROP_DATABASE` is unset, the server also accepts `ConnectionStrings__DefaultConnection`. Supported options are the file path (`Data Source`), `Mode` and `Cache`. The default mode, `ReadWriteCreate`, allows creation. `ReadWrite` requires an existing file. Startup requires writes and fails for `ReadOnly` or unsupported options.
-- If your database already has a `Drops` table, keep it paired with its share directory. The container user `1654:1654` needs write access to both paths.
-- The server listens on `0.0.0.0:8080` by default. Set `TELEDROP_LISTEN` to change the address. A command-line argument such as `--urls http://127.0.0.1:8080` takes precedence. Separate multiple HTTP URLs with semicolons. Terminate HTTPS at the reverse proxy.
+- Back up the database and share directory together. The container user `1654:1654` needs write access to both paths.
+- The server listens on `0.0.0.0:8080` by default. Set `TELEDROP_LISTEN` to change the address. Terminate HTTPS at the reverse proxy.
 
 [Product design and ADRs](docs/DESIGN.md) · [Development and testing](docs/testing.md)

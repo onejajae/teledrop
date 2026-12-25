@@ -352,15 +352,6 @@ fn language(headers: &HeaderMap) -> String {
     if let Some(lang @ ("ko" | "en")) = cookie(headers, LANGUAGE) {
         return lang.into();
     }
-    // Honor existing language preferences until the owner or visitor chooses again.
-    if let Some(v) = cookie(headers, ".AspNetCore.Culture") {
-        let v = percent_encoding::percent_decode_str(v).decode_utf8_lossy();
-        for (lang, encoded) in [("ko", "c=ko|uic=ko"), ("en", "c=en|uic=en")] {
-            if v == encoded {
-                return lang.into();
-            }
-        }
-    }
     let mut best = (0.0, "en");
     for item in headers
         .get_all(header::ACCEPT_LANGUAGE)
@@ -597,14 +588,9 @@ mod tests {
         assert_eq!(language(&headers), "ko");
         headers.append(
             header::COOKIE,
-            HeaderValue::from_static(".AspNetCore.Culture=c%3Den%7Cuic%3Den"),
+            HeaderValue::from_static("teledrop.language=en"),
         );
         assert_eq!(language(&headers), "en");
-        headers.append(
-            header::COOKIE,
-            HeaderValue::from_static("teledrop.language=ko"),
-        );
-        assert_eq!(language(&headers), "ko");
     }
 
     #[test]

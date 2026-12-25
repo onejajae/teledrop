@@ -15,8 +15,8 @@ export const ownerHash =
     "$argon2id$v=19$m=65536,t=3,p=1$boeelfdCEZ6HSRecSuVu4g$5jFE58Oj7mQCQhGFb7UV+v9CBjukaNEJ0XrpbhudVA8";
 export const apiHeaders = { "X-API-Key": "local-test-key" };
 
-export async function startServer(directory, overrides = {}, { cwd = root, args = [], onLog } = {}) {
-    const child = spawn(binary, args, {
+export async function startServer(directory, overrides = {}, { cwd = root, onLog } = {}) {
+    const child = spawn(binary, [], {
         cwd,
         env: {
             ...process.env,

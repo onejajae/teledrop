@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { test, expect, apiHeaders, binary, credentials, dropId, login, loginHttp, ownerHash, startServer, upload } from "./server.mjs";
@@ -7,7 +7,7 @@ import { test, expect, apiHeaders, binary, credentials, dropId, login, loginHttp
 const noRedirect = { maxRedirects: 0 };
 const partial = { "HX-Request": "true" };
 
-test("a share called fonts coexists with real fonts, including its trailing slash", async ({ request, page }) => {
+test("a share called fonts coexists with real fonts", async ({ request, page }) => {
     const file = await upload(request);
     const csrf = await loginHttp(request);
     const id = await dropId(request, file.slug);
@@ -17,36 +17,12 @@ test("a share called fonts coexists with real fonts, including its trailing slas
     await update("Access", { Access: "public" });
     const rename = await update("Slug", { SlugInput: "fonts" });
     expect(rename.headers()["hx-redirect"]).toBe("/drops/fonts");
-    for (const path of ["/fonts", "/fonts/"]) {
-        const response = await page.request.get(path, noRedirect);
-        expect(response.status()).toBe(200);
-        expect(await response.text()).toContain("sample.txt");
-    }
-    expect(await (await page.request.get("/D/fonts/")).text()).toBe("0123456789");
+    const response = await page.request.get("/fonts", noRedirect);
+    expect(response.status()).toBe(200);
+    expect(await response.text()).toContain("sample.txt");
+    expect(await (await page.request.get("/d/fonts")).text()).toBe("0123456789");
     expect((await page.request.get("/fonts/Pretendard-Regular.woff2")).status()).toBe(200);
     expect((await page.request.get("/Fonts", noRedirect)).status()).toBe(302);
-});
-
-test("route literals ignore case and one final slash while preserving the slug and query", async ({ request }) => {
-    expect((await request.get("/Login/", noRedirect)).status()).toBe(200);
-    expect((await request.get("/api/upload", noRedirect)).status()).toBe(405);
-    const created = await request.post("/API/UPLOAD/", {
-        headers: apiHeaders,
-        multipart: { file: { name: "route.txt", mimeType: "text/plain", buffer: Buffer.from("ok") } },
-    });
-    expect(created.status()).toBe(200);
-    const { slug } = await created.json();
-    const detail = "/Drops/" + slug + "/";
-    const denied = await request.get(detail, noRedirect);
-    expect(denied.status()).toBe(302);
-    expect(new URL(denied.headers().location, denied.url()).searchParams.get("ReturnUrl")).toBe(detail);
-    await loginHttp(request);
-    expect((await request.get("/Index/", noRedirect)).status()).toBe(200);
-    expect((await request.get(detail)).status()).toBe(200);
-    expect((await request.get("/D/" + slug + "/?Inline=true")).headers()["content-disposition"]).toContain("inline;");
-    expect((await request.get("/d/" + slug.toUpperCase())).status()).toBe(404);
-    expect((await request.get("/d/" + slug + "//")).status()).toBe(404);
-    expect((await request.get("/api/upload")).status()).toBe(405);
 });
 
 test("conditional downloads resume only for a current file and normalize ranges", async ({ request }) => {
@@ -105,24 +81,24 @@ test("conditional downloads resume only for a current file and normalize ranges"
     }
 });
 
-test("web binding ignores field name casing and invalid Int32 page numbers fall back to page one", async ({
+test("list search includes edited descriptions and invalid page numbers fall back to page one", async ({
     request,
 }) => {
     const file = await upload(request, {}, "before");
     const csrf = await loginHttp(request);
     const id = await dropId(request, file.slug);
-    const update = (handler, form) => request.post(`/drops/${file.slug}?Handler=${handler}`, {
-        form: { __RequestVerificationToken: csrf, dropid: id, ...form }, headers: partial,
+    const update = (handler, form) => request.post(`/drops/${file.slug}?handler=${handler}`, {
+        form: { __RequestVerificationToken: csrf, DropId: id, ...form }, headers: partial,
     });
-    expect((await update("Metadata", { descriptionInput: "after" })).headers()["x-drop-outcome"]).toBe("changed");
-    expect((await update("Favorite", { isFavorite: "true" })).headers()["x-drop-outcome"]).toBe("changed");
+    expect((await update("Metadata", { DescriptionInput: "after" })).headers()["x-drop-outcome"]).toBe("changed");
+    expect((await update("Favorite", { IsFavorite: "true" })).headers()["x-drop-outcome"]).toBe("changed");
     for (let i = 0; i < 20; i++) await upload(request);
-    const list = async (query) => (await (await request.get("/?Handler=DropList&" + query)).text());
-    const filtered = await list("Search=after");
+    const list = async (query) => (await (await request.get("/?handler=DropList&" + query)).text());
+    const filtered = await list("search=after");
     expect(filtered.match(/class="td-drop-row/g)).toHaveLength(1);
     expect(filtered).toContain(file.slug);
-    expect((await list("PageNumber=2")).match(/class="td-drop-row/g)).toHaveLength(1);
-    expect((await list("PageNumber=2147483648")).match(/class="td-drop-row/g)).toHaveLength(20);
+    expect((await list("pageNumber=2")).match(/class="td-drop-row/g)).toHaveLength(1);
+    expect((await list("pageNumber=2147483648")).match(/class="td-drop-row/g)).toHaveLength(20);
 });
 
 test("API description limit counts UTF-16 units independently of the total body limit", async ({
@@ -152,19 +128,14 @@ test("API description limit counts UTF-16 units independently of the total body 
     }
 });
 
-test("default database and quoted paths keep the same drops with a separate share", async ({
+test("default and explicit database paths keep the same drops with a separate share", async ({
     directory, playwright,
 }) => {
     const files = join(directory, "blobs");
     const db = join(directory, "share", "database.db");
-    const settings = { TELEDROP_DATABASE: undefined, ConnectionStrings__DefaultConnection: undefined };
     let file;
-    for (const config of [
-        { TELEDROP_DATABASE: db },
-        {},
-        { ConnectionStrings__DefaultConnection: 'Data Source="' + db + '";Mode=ReadWrite;Cache=Shared' },
-    ]) {
-        const server = await startServer(files, { ...settings, ...config }, { cwd: directory });
+    for (const path of [db, undefined]) {
+        const server = await startServer(files, { TELEDROP_DATABASE: path }, { cwd: directory });
         const c = await playwright.request.newContext({ baseURL: server.url });
         try {
             file ??= await upload(c);
@@ -176,44 +147,6 @@ test("default database and quoted paths keep the same drops with a separate shar
             await server.stop();
         }
     }
-});
-
-test("connection modes cannot upgrade read-only access or create a missing ReadWrite database", async ({
-    directory,
-}) => {
-    const file = join(directory, "mode-test.db");
-    const checkStartup = mode => {
-        const result = spawnSync(binary, [], {
-            encoding: "utf8",
-            timeout: 5000,
-            env: {
-                ...process.env,
-                WEB_USERNAME: credentials.Username,
-                WEB_PASSWORD: ownerHash,
-                SHARE_DIRECTORY: directory,
-                TELEDROP_LISTEN: "127.0.0.1:0",
-                TELEDROP_DATABASE: undefined,
-                ConnectionStrings__DefaultConnection: `Data Source="${file}";Mode=${mode}`,
-            },
-        });
-        expect(result.error).toBeUndefined();
-        expect(result.status).not.toBe(0);
-        expect(result.stderr).not.toContain("Listening on");
-        return result.stderr;
-    };
-    expect(checkStartup("ReadWrite")).toMatch(/unable to open database/i);
-    expect(existsSync(file)).toBe(false);
-    expect(checkStartup("ReadOnly")).toContain("Mode=ReadOnly");
-    expect(existsSync(file)).toBe(false);
-
-    const server = await startServer(directory, {
-        TELEDROP_DATABASE: undefined,
-        ConnectionStrings__DefaultConnection: `Data Source="${file}";Mode=ReadWriteCreate`,
-    });
-    await server.stop();
-    const before = readFileSync(file);
-    expect(checkStartup("ReadOnly")).toContain("Mode=ReadOnly");
-    expect(readFileSync(file)).toEqual(before);
 });
 
 test("a database failure shows a trace ID logged with the forwarded client address", async ({
@@ -257,10 +190,13 @@ test("browser rejects whitespace-only drop passwords and keeps the access level"
 
 test("mobile error page fits and the sort button and menu show direction icons", async ({ page, request }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/Error");
+    await login(page);
+    const missing = await page.goto("/drops/missing");
+    expect(missing.status()).toBe(404);
+    await expect(page.locator("h1")).toContainText("404");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
     await upload(request);
-    await login(page);
+    await page.goto("/");
     for (const id of ["toggle", "desc", "asc"]) await expect(page.locator("#drop-sort-" + id + " svg")).toHaveCount(2);
     const arrow = () => page.locator("#drop-sort-toggle svg path").first().getAttribute("d");
     const desc = await arrow();
@@ -303,23 +239,6 @@ test("no-script rendering handles timestamps, grouped sizes, sorting and padded 
         await page.close();
         await api.dispose();
         await server.stop();
-    }
-});
-
-test("legacy HTTP listeners work with ASPNETCORE_URLS and both CLI forms", async ({ directory, playwright }) => {
-    const url = "http://127.0.0.1:0";
-    for (const args of [[], ["--urls", url], ["--urls=" + url]]) {
-        const server = await startServer(directory, {
-            TELEDROP_LISTEN: undefined,
-            ASPNETCORE_URLS: args.length === 0 ? url : "invalid",
-        }, { args });
-        const c = await playwright.request.newContext({ baseURL: server.url });
-        try {
-            expect((await c.get("/login")).status()).toBe(200);
-        } finally {
-            await c.dispose();
-            await server.stop();
-        }
     }
 });
 

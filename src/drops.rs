@@ -37,7 +37,7 @@ pub async fn detail(
     if !ctx.owner() {
         return Ok(challenge(&ctx));
     }
-    if q.get("handler").is_some() {
+    if q.contains_key("handler") {
         return Err(StatusCode::NOT_FOUND.into());
     }
     let drop = app.store.lookup(slug).await?.ok_or(StatusCode::NOT_FOUND)?;
@@ -132,8 +132,7 @@ pub async fn change(
     let id = f
         .remove("DropId")
         .filter(|id| !id.is_empty())
-        .ok_or(StatusCode::BAD_REQUEST)?
-        .to_ascii_uppercase();
+        .ok_or(StatusCode::BAD_REQUEST)?;
     let action = match part.as_str() {
         "favorite" => {
             let value = f
@@ -153,9 +152,9 @@ pub async fn change(
             ))
         }
         "access" => match f.get("Access").map(|s| s.to_ascii_lowercase()).as_deref() {
-            Some("private" | "0") => Ok(Change::Access(DropAccess::Private)),
-            Some("public" | "1") => Ok(Change::Access(DropAccess::Public)),
-            Some("password" | "2") => {
+            Some("private") => Ok(Change::Access(DropAccess::Private)),
+            Some("public") => Ok(Change::Access(DropAccess::Public)),
+            Some("password") => {
                 let pw = Zeroizing::new(f.remove("NewDropPassword").unwrap_or_default());
                 let confirmation =
                     Zeroizing::new(f.remove("ConfirmDropPassword").unwrap_or_default());

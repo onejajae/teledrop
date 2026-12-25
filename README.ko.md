@@ -113,7 +113,7 @@ docker run --detach \
 >   - MAX_UPLOAD_BYTES=1073741824
 > ```
 >
-> 파일과 multipart 본문 전체에 적용하므로 실제 업로드 가능한 파일은 이보다 작습니다. 기존 설정도 계속 적용됩니다. 제한을 해제하려면 `MAX_UPLOAD_BYTES` 항목을 삭제하세요. 빈 값이나 `0`은 시작 오류가 납니다. 리버스 프록시의 제한과 디스크 여유 공간도 확인하세요.
+> 파일과 multipart 본문 전체에 적용하므로 실제 업로드 가능한 파일은 이보다 작습니다. 제한을 해제하려면 `MAX_UPLOAD_BYTES` 항목을 삭제하세요. 빈 값이나 `0`은 시작 오류가 납니다. 리버스 프록시의 제한과 디스크 여유 공간도 확인하세요.
 
 * 비밀번호 해시 생성 자동화
 
@@ -156,8 +156,7 @@ SHARE_DIRECTORY=.local/share TELEDROP_DATABASE=.local/share/database.db \
 ### 저장소와 수신 주소
 
 - `TELEDROP_DATABASE`로 SQLite 파일을 지정합니다. 기본 경로는 작업 디렉터리 기준 `share/database.db`이며, 컨테이너에서는 `/app/share/database.db`입니다. `SHARE_DIRECTORY`만 변경해도 DB 경로는 바뀌지 않습니다.
-- `TELEDROP_DATABASE`가 없을 때 기존 설정 `ConnectionStrings__DefaultConnection`도 읽습니다. 파일 경로(`Data Source`), `Mode`, `Cache`만 지원합니다. 기본값 `ReadWriteCreate`는 DB를 만들 수 있고 `ReadWrite`는 기존 파일만 엽니다. 서버는 시작할 때 DB에 써야 하므로 `ReadOnly`나 지원하지 않는 옵션이 있으면 시작을 중지합니다.
-- 이미 `Drops` 테이블을 사용하는 설치에서는 같은 DB와 공유 디렉터리를 함께 지정하세요. 컨테이너 사용자 `1654:1654`가 두 경로에 쓸 수 있어야 합니다.
-- 기본 수신 주소는 `0.0.0.0:8080`입니다. `TELEDROP_LISTEN`으로 주소를 설정하고, 명령행에서 `--urls http://127.0.0.1:8080`을 주면 그 값이 우선합니다. 여러 HTTP 주소는 세미콜론으로 구분합니다. HTTPS는 리버스 프록시에서 처리합니다.
+- DB와 공유 디렉터리를 함께 백업하세요. 컨테이너 사용자 `1654:1654`가 두 경로에 쓸 수 있어야 합니다.
+- 기본 수신 주소는 `0.0.0.0:8080`입니다. `TELEDROP_LISTEN`으로 주소를 변경합니다. HTTPS는 리버스 프록시에서 처리합니다.
 
 [제품 설계와 ADR](docs/DESIGN.md) · [테스트 가이드](docs/testing.md)

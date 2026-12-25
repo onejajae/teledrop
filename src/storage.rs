@@ -1,6 +1,6 @@
 use anyhow::{Context, Result, bail};
 use rand::{RngExt, TryRng, rngs::SysRng};
-use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, params, params_from_iter};
+use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
 use serde::Serialize;
 use std::{
     path::{Path, PathBuf},
@@ -12,7 +12,6 @@ use uuid::Uuid;
 #[derive(Clone)]
 pub struct Store {
     path: PathBuf,
-    flags: OpenFlags,
 }
 
 pub const MAX_DESCRIPTION_UNITS: usize = 4 * 1024 * 1024;
@@ -109,13 +108,11 @@ pub fn blob_path(dir: &Path, location: &str) -> Option<PathBuf> {
 }
 
 impl Store {
-    pub async fn open(path: PathBuf, flags: OpenFlags) -> Result<(Self, Vec<u8>)> {
-        if flags.contains(OpenFlags::SQLITE_OPEN_CREATE)
-            && let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty())
-        {
+    pub async fn open(path: PathBuf) -> Result<(Self, Vec<u8>)> {
+        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
             std::fs::create_dir_all(parent)?;
         }
-        let store = Self { path, flags };
+        let store = Self { path };
         let key = store
             .run(|db| {
                 let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
@@ -144,7 +141,7 @@ impl Store {
     ) -> Result<T> {
         let store = self.clone();
         tokio::task::spawn_blocking(move || {
-            let mut db = Connection::open_with_flags(store.path, store.flags)?;
+            let mut db = Connection::open(store.path)?;
             db.busy_timeout(Duration::from_secs(5))?;
             f(&mut db)
         })
@@ -237,7 +234,7 @@ impl Store {
     pub async fn insert(&self, upload: Upload, description: Option<String>) -> Result<DropFile> {
         self.run(move |db| {
             let tx = db.transaction()?;
-            let id = Uuid::new_v4().to_string().to_uppercase();
+            let id = Uuid::new_v4().to_string();
             let location = Uuid::new_v4().simple().to_string();
             let dest = upload.temp.parent().context("upload directory")?.join(&location);
             let mut rng = rand::rng();
@@ -316,17 +313,7 @@ pub fn normalize_slug(input: &str) -> Result<String, &'static str> {
     }
     if matches!(
         slug.as_str(),
-        "api"
-            | "css"
-            | "d"
-            | "drops"
-            | "error"
-            | "index"
-            | "js"
-            | "login"
-            | "logout"
-            | "static"
-            | "upload"
+        "api" | "css" | "d" | "drops" | "js" | "login" | "logout" | "static" | "upload"
     ) {
         return Err("Url.Reserved");
     }
@@ -376,8 +363,7 @@ mod tests {
     fn slugs_are_normalized_and_reserved_routes_stay_available() {
         assert_eq!(normalize_slug("  A-b9  "), Ok("a-b9".into()));
         for name in [
-            "login", " css ", "DROPS", "api", "error", "index", "d", "js", "logout", "static",
-            "upload",
+            "login", " css ", "DROPS", "api", "d", "js", "logout", "static", "upload",
         ] {
             assert_eq!(normalize_slug(name), Err("Url.Reserved"));
         }
@@ -399,7 +385,7 @@ mod tests {
     #[tokio::test]
     async fn list_searches_large_descriptions_but_only_returns_summary_fields() {
         let directory = tempfile::tempdir().unwrap();
-        let (store, _) = Store::open(directory.path().join("database.db"), OpenFlags::default())
+        let (store, _) = Store::open(directory.path().join("database.db"))
             .await
             .unwrap();
         store.run(|db| {
@@ -437,7 +423,7 @@ mod tests {
     #[tokio::test]
     async fn rejected_insert_cleans_up_the_uploaded_file() {
         let directory = tempfile::tempdir().unwrap();
-        let (store, _) = Store::open(directory.path().join("database.db"), OpenFlags::default())
+        let (store, _) = Store::open(directory.path().join("database.db"))
             .await
             .unwrap();
         store.run(|db|{db.execute_batch("CREATE TRIGGER reject_drop BEFORE INSERT ON Drops BEGIN SELECT raise(ABORT,'unavailable'); END;")?;Ok(())}).await.unwrap();
@@ -452,35 +438,5 @@ mod tests {
         };
         assert!(store.insert(upload, None).await.is_err());
         assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
-    }
-
-    #[tokio::test]
-    async fn ambiguous_old_ids_abort_the_migration_without_dropping_data() {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("database.db");
-        {
-            let db = Connection::open(&path).unwrap();
-            db.execute_batch(include_str!("schema.sql")).unwrap();
-            for (id, slug) in [("aabb", "one"), ("AABB", "two")] {
-                db.execute("INSERT INTO Drops(Id,Slug,IsPrivate,IsFavorite,FileName,FileHash,FileSizeBytes,ContentType,Location,CreatedAt) VALUES(?,?,1,0,'a','hash',1,'text/plain','loc','2020-01-01')",params![id,slug]).unwrap();
-            }
-        }
-        assert!(
-            Store::open(path.clone(), OpenFlags::default())
-                .await
-                .is_err()
-        );
-        let db = Connection::open(path).unwrap();
-        assert_eq!(
-            db.query_row("SELECT count(*) FROM Drops", [], |r| r.get::<_, i64>(0))
-                .unwrap(),
-            2
-        );
-        assert_eq!(
-            db.query_row("SELECT Id FROM Drops WHERE Slug='one'", [], |r| r
-                .get::<_, String>(0))
-                .unwrap(),
-            "aabb"
-        );
     }
 }

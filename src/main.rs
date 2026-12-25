@@ -4,7 +4,6 @@ mod download;
 mod drops;
 mod icons;
 mod pages;
-mod routing;
 mod security;
 mod storage;
 mod upload;
@@ -23,33 +22,7 @@ use sha2::{Digest, Sha256};
 use std::{collections::HashMap, env, net::SocketAddr, path::PathBuf, sync::Arc};
 use tokio::sync::Semaphore;
 
-// Query and ordinary form field names are case-insensitive. Uploads have their own rules.
-#[derive(Default, serde::Deserialize)]
-#[serde(from = "Vec<(String, String)>")]
-pub struct Fields(HashMap<String, String>);
-
-impl From<Vec<(String, String)>> for Fields {
-    fn from(pairs: Vec<(String, String)>) -> Self {
-        let mut fields = Self::default();
-        for (name, value) in pairs {
-            fields.insert(name, value);
-        }
-        fields
-    }
-}
-
-impl Fields {
-    fn insert(&mut self, mut name: String, value: String) {
-        name.make_ascii_lowercase();
-        self.0.entry(name).or_insert(value);
-    }
-    fn get(&self, key: &str) -> Option<&String> {
-        self.0.get(&key.to_ascii_lowercase())
-    }
-    fn remove(&mut self, key: &str) -> Option<String> {
-        self.0.remove(&key.to_ascii_lowercase())
-    }
-}
+type Fields = HashMap<String, String>;
 pub type HttpResult<T> = Result<T, HttpError>;
 pub enum HttpError {
     Status(StatusCode),
@@ -125,7 +98,8 @@ async fn main() -> Result<()> {
     if args.first().is_some_and(|s| s == "hash-password") {
         std::process::exit(security::hash_command(&args[1..])?);
     }
-    let addresses = config::listen_addresses(&args)?;
+    ensure!(args.is_empty(), "Usage: teledrop [hash-password [--stdin]]");
+    let address = env::var("TELEDROP_LISTEN").unwrap_or_else(|_| "0.0.0.0:8080".into());
     let owner_username = env::var("WEB_USERNAME").context("WEB_USERNAME must be set")?;
     ensure!(
         !owner_username.trim().is_empty(),
@@ -141,14 +115,14 @@ async fn main() -> Result<()> {
         "WEB_PASSWORD must be an Argon2id hash"
     );
     let upload_limit = config::upload_limit()?;
-    let (database, flags) = config::database()?;
+    let database = config::database()?;
     let directory = PathBuf::from(env::var_os("SHARE_DIRECTORY").unwrap_or_else(|| "share".into()));
     std::fs::create_dir_all(&directory)?;
     let assets =
         PathBuf::from(env::var_os("TELEDROP_ASSETS").unwrap_or_else(|| "ui/wwwroot".into()));
     let aliases = assets::fingerprinted(&assets)?;
     let views = views::environment(aliases.clone())?;
-    let (store, key) = storage::Store::open(database, flags).await?;
+    let (store, key) = storage::Store::open(database).await?;
     let app = App(Arc::new(Config {
         store,
         key,
@@ -175,7 +149,6 @@ async fn main() -> Result<()> {
         .route("/", get(pages::home).post(pages::logout))
         .route("/login", get(pages::login).post(pages::sign_in))
         .route("/settings/language", post(pages::language))
-        .route("/Error", get(pages::error).post(pages::error))
         .route("/drops/{slug}", get(drops::detail).post(drops::change))
         .route("/d/{slug}", get(drops::download))
         .route("/{slug}", get(drops::public).post(drops::unlock))
@@ -187,26 +160,15 @@ async fn main() -> Result<()> {
             security::middleware,
         ))
         .with_state(app);
-    // Path matching happens before a route's own middleware, so normalize on the outer service.
-    let router = Router::new()
-        .fallback_service(dynamic.merge(assets::router(&assets, &aliases)))
-        .layer(axum::middleware::map_request(routing::normalize));
-    let mut servers = tokio::task::JoinSet::new();
-    for addr in addresses {
-        let listener = tokio::net::TcpListener::bind(&addr).await?;
-        eprintln!("Listening on {}", listener.local_addr()?);
-        let service = router
-            .clone()
-            .into_make_service_with_connect_info::<SocketAddr>();
-        servers.spawn(async move {
-            axum::serve(listener, service)
-                .with_graceful_shutdown(shutdown())
-                .await
-        });
-    }
-    while let Some(result) = servers.join_next().await {
-        result??;
-    }
+    let router = dynamic.merge(assets::router(&assets, &aliases));
+    let listener = tokio::net::TcpListener::bind(&address).await?;
+    eprintln!("Listening on {}", listener.local_addr()?);
+    axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown())
+    .await?;
     Ok(())
 }
 async fn shutdown() {
