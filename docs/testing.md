@@ -27,12 +27,12 @@ PR에서는 이미지를 러너에만 로드한다. `main`에서는 아키텍처
 | [설계 결정](DESIGN.md) | 검증할 동작 | 주된 검사 |
 | --- | --- | --- |
 | 1. 접근 URL | 업로드 뒤 주소 변경, 중복·예약어 거부, 재사용된 주소에서 이전 파일의 수정·삭제 방지 | [브라우저](../ui/tests/browser.spec.mjs), [저장소](../src/storage.rs) |
-| 2. 파일명과 메모 | 목록에서 본문을 제외하고 검색에는 포함, 긴 메모의 웹·API 처리 | [저장소](../src/storage.rs), [호환성](../ui/tests/compatibility.spec.mjs) |
+| 2. 파일명과 메모 | 목록에서 메모 본문 제외, 긴 메모의 웹·API 처리 | [저장소](../src/storage.rs), [호환성](../ui/tests/compatibility.spec.mjs) |
 | 3. 공개 범위 | 비공개 생성, 소유자의 직접 접근, 비밀번호 확인과 변경, 기존 잠금 해제 무효화 | [HTTP](../ui/tests/http.spec.mjs), [브라우저](../ui/tests/browser.spec.mjs) |
 | 4. 소유자 세션 | 899초·900초 경계와 갱신 후 만료, 세션 쿠키 속성, Range·HEAD 갱신, 업로드 완료 시각과 전송 중 로그아웃, 복사한 쿠키 무효화, 다른 기기의 세션 유지, 별도 1시간 잠금 해제 | [인증](../src/security.rs), [HTTP](../ui/tests/http.spec.mjs) |
 | 5. 단축어 API | 키와 로그인 세션의 권한 분리, multipart 형식과 비공개 응답 | [HTTP](../ui/tests/http.spec.mjs) |
 | 6. 업로드 크기 | 미설정 시 프레임워크 한도 초과와 1 GiB 초과 요청 수락, 명시한 상한과 잘못된 설정, 연결 중단 후 임시 파일·DB 정리 | [HTTP](../ui/tests/http.spec.mjs), [호환성](../ui/tests/compatibility.spec.mjs) |
-| 7. 부분 갱신 | 검색 결과 2페이지의 목록과 스크롤 유지, 뒤로·앞으로 가기, 미디어와 초안, 늦은 응답·오류 복구, 중복 및 자동 제출 방지, JavaScript 없는 폼 | [파일 이동](../ui/tests/navigation.spec.mjs), [상호작용](../ui/tests/interactions.spec.mjs), [브라우저](../ui/tests/browser.spec.mjs) |
+| 7. 부분 갱신 | 정렬한 목록의 2페이지와 스크롤 유지, 뒤로·앞으로 가기, 미디어와 초안, 늦은 응답·오류 복구, 중복 및 자동 제출 방지, JavaScript 없는 폼 | [파일 이동](../ui/tests/navigation.spec.mjs), [상호작용](../ui/tests/interactions.spec.mjs), [브라우저](../ui/tests/browser.spec.mjs) |
 
 파일 이동만 여러 브라우저에서 확인할 때는 다음 명령을 쓴다.
 

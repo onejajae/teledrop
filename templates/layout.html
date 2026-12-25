@@ -75,7 +75,7 @@
                 <p id="drop-navigation-error" role="alert" class="text-sm text-error" hidden></p>
                 <p id="drop-list-status" class="sr-only" role="status" aria-atomic="true"></p>
                 {% include "list.html" %}
-                <noscript><style>.td-search > summary { display: flex; } .td-search { border-bottom: 1px solid var(--td-border); } .td-search[open] .td-search-row { padding-top: 0.75rem; } [data-toggle-search] { display: none; } #drop-sort-toggle { display: none !important; } #drop-sort-menu { display: flex !important; position: static; flex-direction: row; flex-wrap: wrap; align-items: center; border: 0; box-shadow: none; padding: 0; min-width: 0; } #drop-sort-menu [role=group] { display: flex; } #drop-sort-menu .td-menu-group, #drop-sort-menu .td-menu-separator { display: none; }</style></noscript>
+                <noscript><style>#drop-sort-toggle { display: none !important; } #drop-sort-menu { display: flex !important; position: static; flex-direction: row; flex-wrap: wrap; align-items: center; border: 0; box-shadow: none; padding: 0; min-width: 0; } #drop-sort-menu [role=group] { display: flex; } #drop-sort-menu .td-menu-group, #drop-sort-menu .td-menu-separator { display: none; }</style></noscript>
             {% else %}
                 {% include page ~ ".html" %}
             {% endif %}

@@ -22,17 +22,6 @@
             if (event.clientX < bounds.left || event.clientX > bounds.right
                 || event.clientY < bounds.top || event.clientY > bounds.bottom) event.target.close();
         }
-        const search = event.target.closest("[data-toggle-search]");
-        if (search) {
-            const panel = document.getElementById(search.getAttribute("aria-controls"));
-            if (panel.open && panel.dataset.searchActive === "true") {
-                panel.querySelector("input[type=search]").focus();
-                return;
-            }
-            panel.open = !panel.open;
-            search.setAttribute("aria-expanded", String(panel.open));
-            if (panel.open) panel.querySelector("input[type=search]").focus();
-        }
     });
 
     // 파일 세부 정보의 SHA-256 복사. 클립보드를 쓸 수 없으면 해시를 선택해 둔다.
@@ -131,18 +120,6 @@
             if (area.contains(event.target) && event.relatedTarget && !area.contains(event.relatedTarget)) closeMenu(open);
         }
     });
-
-    document.addEventListener("toggle", event => {
-        if (event.target.id !== "drop-search") return;
-        if (!event.target.open && event.target.dataset.searchActive === "true") {
-            event.target.open = true;
-            return;
-        }
-        document.querySelector("[data-toggle-search]")?.setAttribute("aria-expanded", String(event.target.open));
-        if (!event.target.open && event.target.contains(document.activeElement)) {
-            document.querySelector("[data-toggle-search]")?.focus();
-        }
-    }, true);
 
     // Pseudo-element tooltips stay hoverable; Escape dismisses them without
     // moving focus or closing their containing dialog.

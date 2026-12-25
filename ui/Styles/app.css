@@ -315,40 +315,6 @@ textarea {
     white-space: nowrap;
 }
 
-.td-disclosure {
-    border-bottom: 1px solid var(--td-border);
-}
-
-.td-disclosure > summary {
-    display: flex;
-    cursor: pointer;
-    list-style: none;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 0.25rem 0;
-    color: var(--td-text-muted);
-    font-weight: 500;
-}
-
-.td-disclosure > summary::-webkit-details-marker {
-    display: none;
-}
-
-.td-disclosure > summary::after {
-    width: 0.55rem;
-    height: 0.55rem;
-    border-right: 2px solid currentColor;
-    border-bottom: 2px solid currentColor;
-    content: "";
-    transform: rotate(45deg) translateY(-0.15rem);
-    transition: transform 120ms ease;
-}
-
-.td-disclosure[open] > summary::after {
-    transform: rotate(225deg) translate(-0.1rem, -0.1rem);
-}
-
 .td-alert {
     display: flex;
     align-items: flex-start;
@@ -640,13 +606,7 @@ textarea {
 .td-upload-actions { display: flex; justify-content: center; }
 .td-upload-preview { max-width: 100%; max-height: 20rem; object-fit: contain; }
 .td-list-heading { display: flex; align-items: center; min-width: 0; }
-.td-list-controls { display: flex; flex-shrink: 0; align-items: center; gap: 0.25rem; }
-/* JS가 있으면 돋보기 버튼이 펼침을 맡으므로 접기 줄과 구분선을 그리지 않는다. JS가 없을 때는 _Layout의 <noscript> 스타일이 접기 줄을 되살린다. */
-.td-search { margin-bottom: 0.75rem; border-bottom: 0; }
-.td-search > summary { display: none; }
-.td-search-row { display: flex; gap: 0.5rem; }
-.td-search-form { display: flex; flex: 1; min-width: 0; gap: 0.5rem; }
-.td-search:not([open]) { margin: 0; border: 0; }
+.td-list-controls { flex-shrink: 0; }
 .td-drop-row { color: var(--td-text); }
 .td-drop-row:hover { background: var(--td-surface-hover); text-decoration: none; }
 .td-drop-row.is-current { background: var(--td-selected); color: var(--td-selected-text); }
@@ -727,7 +687,7 @@ textarea {
 .td-lock-form h1 { font-size: 1.5rem; font-weight: 700; line-height: 2rem; color: var(--td-text); }
 .td-lock-form .input { margin: 0.75rem 0; text-align: center; }
 .td-lock-form .btn { margin-bottom: 0.25rem; padding-inline: 2rem; }
-@media (max-width: 30rem) { .td-toolbar { gap: 0; } .td-toolbar .td-row-action { width: 1.75rem; } .td-list-controls { gap: 0; } }
+@media (max-width: 30rem) { .td-toolbar { gap: 0; } .td-toolbar .td-row-action { width: 1.75rem; } }
 
 .td-shell { display: flow-root; }
 .td-login form { display: flex; flex-direction: column; gap: 1.25rem; margin-top: 1.75rem; }
@@ -736,7 +696,7 @@ textarea {
 html { overflow-y: scroll; background: var(--td-canvas); }
 .td-list { border-color: var(--td-divider); border-radius: 0.5rem; }
 .td-shell .select { appearance: none; background-image: url("/static/caret-down.svg"); background-position: right 0.75rem center; background-repeat: no-repeat; background-size: 0.75rem; }
-@media (max-width: 23rem) { .td-list-controls .td-row-action { width: 1.5rem; } .td-section-header { gap: 0.25rem; } }
+@media (max-width: 23rem) { .td-section-header { gap: 0.25rem; } }
 
 .td-upload-zone .td-selected-file-icon svg { width: 5rem; height: 5rem; color: var(--td-text); }
 .td-upload-filename { font-size: 0.875rem; color: var(--td-text-muted); }
@@ -826,7 +786,6 @@ body,
 #language-toggle[aria-busy="true"] { cursor: progress; opacity: 0.6; }
 /* JS 없는 대체 UI는 기본으로 숨기고 <noscript> 스타일이 되살린다. hidden 속성은 preflight의 layer 안 !important라 noscript로 풀 수 없다. */
 #language-fallback { display: none; align-items: center; gap: 0.25rem; }
-html[lang="en"] .td-list-controls { flex-wrap: wrap; justify-content: flex-end; }
 html[lang="en"] .td-topbar-side { width: auto; }
 html[lang="en"] .td-dialog-header { gap: 0.5rem; }
 .td-pdf-toolbar { flex-wrap: wrap; }

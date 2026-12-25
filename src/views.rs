@@ -131,10 +131,9 @@ pub fn environment(aliases: HashMap<String, String>) -> anyhow::Result<Environme
     });
     env.add_function(
         "list_query",
-        |search: String, sort: String, direction: String, page: i64| {
+        |sort: String, direction: String, page: i64| {
             format!(
-                "search={}&sort={}&direction={}&pageNumber={page}",
-                encode(&search),
+                "sort={}&direction={}&pageNumber={page}",
                 encode(&sort),
                 encode(&direction)
             )
@@ -211,7 +210,6 @@ impl App {
             "part": ""
         });
         if ctx.owner() && (page == "list" || full && !matches!(page, "login" | "error")) {
-            let search = query.get("search").map_or("", |s| s.trim());
             let (sort, sort_key) = match query.get("sort").map(String::as_str) {
                 Some("name") => ("name", "Sort.Name"),
                 Some("size") => ("size", "Sort.Size"),
@@ -225,7 +223,6 @@ impl App {
             let list = self
                 .store
                 .list(
-                    search.to_owned(),
                     sort,
                     direction,
                     query
@@ -235,7 +232,6 @@ impl App {
                 )
                 .await?;
             base["list_state"] = json!({
-                "search": search,
                 "sort": sort,
                 "direction": direction,
                 "pageNumber": list.page,
@@ -249,7 +245,6 @@ impl App {
             } else {
                 "Sort.Descending"
             });
-            base["search"] = json!(search);
             base["list_page"] = json!(if slug.is_empty() {
                 "/".into()
             } else {

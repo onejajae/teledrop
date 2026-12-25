@@ -109,49 +109,43 @@ test("editing or clearing a slug during a save still requires explicit confirmat
     expect(actions).toEqual(["Metadata", "Slug"]);
 });
 
-test("a failed save still finishes the latest pending search and keeps the draft", async ({ page }) => {
+test("a failed save still finishes the latest pending sort and keeps the draft", async ({ page }) => {
     await upload(page.request, { name: "other.txt" });
     await detail(page);
     await expect(page.locator(".td-drop-row")).toHaveCount(2);
     await page.route("**/*?handler=Metadata", route => route.abort());
     const delay = await holdResponse(page, "**/*handler=DropList*");
     try {
-        await page.click("#drop-search-toggle");
-        await page.fill("#drop-search-input", "first.txt");
-        await page.click("#drop-search-submit");
+        await page.click("#drop-sort-toggle");
+        await page.click("#drop-sort-name");
         expect(await delay.status).toBe(200);
         await save(page);
         await expect(page.locator("[data-operation-error=metadata]")).toBeVisible();
     } finally {
         delay.release();
     }
-    await expect(page.locator(".td-drop-row")).toHaveCount(1);
-    await expect(page.locator(".td-drop-row")).toContainText("first.txt");
+    await expect(page.locator("#drop-sort-name")).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator(".td-drop-row").first()).toContainText("other.txt");
     await expect(page.locator("#drop-list-status")).not.toHaveAttribute("data-i18n-text", "List.Loading");
     await expect(page.locator("#DescriptionInput")).toHaveValue("saved");
 });
 
-test("a late search cannot replace newer results", async ({ page }) => {
+test("a late sort cannot replace a newer sort", async ({ page }) => {
     await upload(page.request, { name: "second.txt" });
     await detail(page);
     const delay = await holdResponse(page, "**/*handler=DropList*");
-    await page.click("#drop-search-toggle");
-    const search = async term => {
-        await page.fill("#drop-search-input", term);
-        await page.click("#drop-search-submit");
-    };
     try {
-        await search("first");
+        await page.click("#drop-sort-toggle");
+        await page.click("#drop-sort-name");
         expect(await delay.status).toBe(200);
-        await search("second");
-        await expect(page.locator(".td-drop-row")).toHaveCount(1);
-        await expect(page.locator(".td-drop-row")).toContainText("second.txt");
+        await page.click("#drop-sort-toggle");
+        await page.click("#drop-sort-size");
+        await expect(page.locator("#drop-sort-size")).toHaveAttribute("aria-checked", "true");
     } finally {
         delay.release();
     }
     await page.waitForLoadState("networkidle");
-    await expect(page.locator(".td-drop-row")).toContainText("second.txt");
-    await expect(page.locator("#drop-search-input")).toHaveValue("second");
+    await expect(page.locator("#drop-sort-size")).toHaveAttribute("aria-checked", "true");
 });
 
 test("successful edits refresh the list and update sharing in the same response", async ({ page }) => {
@@ -193,13 +187,12 @@ test("a lost access response keeps the draft until manual refresh", async ({ pag
     expect(actions).toEqual(["Access"]);
 });
 
-test("lost overlapping responses preserve the search without replay or automatic reads", async ({ page }) => {
+test("lost overlapping responses preserve the sort order without replay or automatic reads", async ({ page }) => {
     await upload(page.request, { name: "other.txt" });
     await detail(page);
-    await page.click("#drop-search-toggle");
-    await page.fill("#drop-search-input", "first");
-    await page.click("#drop-search-submit");
-    await expect(page.locator(".td-drop-row")).toHaveCount(1);
+    await page.click("#drop-sort-toggle");
+    await page.click("#drop-sort-name");
+    await expect(page.locator("#drop-sort-name")).toHaveAttribute("aria-checked", "true");
 
     const actions = writes(page);
     const reads = [];
@@ -225,8 +218,8 @@ test("lost overlapping responses preserve the search without replay or automatic
     }
     await expect(page.locator("[data-operation-error=favorite]")).toBeVisible();
     await expect(page.locator("[data-operation-error=access]").first()).toBeVisible();
-    await expect(page.locator("#drop-search-input")).toHaveValue("first");
-    await expect(page.locator(".td-drop-row")).toHaveCount(1);
+    await expect(page.locator("#drop-sort-name")).toHaveAttribute("aria-checked", "true");
+    await expect(page.locator(".td-drop-row")).toHaveCount(2);
     expect(actions).toEqual(["Favorite", "Access"]);
     expect(reads).toEqual([]);
 });

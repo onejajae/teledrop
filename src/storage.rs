@@ -1,6 +1,6 @@
 use anyhow::{Context, Result, bail};
 use rand::{RngExt, TryRng, rngs::SysRng};
-use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 use std::{
     path::{Path, PathBuf},
@@ -161,13 +161,7 @@ impl Store {
         .await
     }
 
-    pub async fn list(
-        &self,
-        search: String,
-        sort: &str,
-        direction: &str,
-        page: i64,
-    ) -> Result<List> {
+    pub async fn list(&self, sort: &str, direction: &str, page: i64) -> Result<List> {
         let column = match sort {
             "name" => "FileName COLLATE NOCASE",
             "size" => "FileSizeBytes",
@@ -176,40 +170,19 @@ impl Store {
         let order = if direction == "asc" { "ASC" } else { "DESC" };
         self.run(move |db| {
             let tx = db.transaction()?;
-            let pattern = (!search.is_empty()).then(|| {
-                let term = search
-                    .replace('\\', "\\\\")
-                    .replace('%', "\\%")
-                    .replace('_', "\\_");
-                format!("%{term}%")
-            });
-            let filter = if pattern.is_some() {
-                "WHERE FileName LIKE ?1 ESCAPE '\\' OR Description LIKE ?1 ESCAPE '\\'"
-            } else {
-                ""
-            };
-            let count: i64 = tx.query_row(
-                &format!("SELECT count(*) FROM Drops {filter}"),
-                params_from_iter(pattern.iter()),
-                |row| row.get(0),
-            )?;
+            let count: i64 = tx.query_row("SELECT count(*) FROM Drops", [], |row| row.get(0))?;
             const PAGE_SIZE: i64 = 20;
             let pages = ((count + PAGE_SIZE - 1) / PAGE_SIZE).max(1);
             let page = page.clamp(1, pages);
             let offset = (page - 1) * PAGE_SIZE;
-            // Search descriptions in SQLite without loading them into the list.
             let sql = format!(
                 "SELECT Slug,FileName,ContentType,FileSizeBytes,CreatedAt,IsFavorite,
                         IsPrivate,DropPasswordHash IS NOT NULL
-                 FROM Drops {filter} ORDER BY {column} {order}, Id LIMIT {PAGE_SIZE} OFFSET ?"
+                 FROM Drops ORDER BY {column} {order}, Id LIMIT {PAGE_SIZE} OFFSET ?"
             );
-            let args = match &pattern {
-                Some(_) => params![pattern, offset],
-                None => params![offset],
-            };
             let drops = tx
                 .prepare(&sql)?
-                .query_map(args, |row| {
+                .query_map([offset], |row| {
                     Ok(ListItem {
                         slug: row.get(0)?,
                         name: row.get(1)?,
@@ -383,13 +356,13 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn list_searches_large_descriptions_but_only_returns_summary_fields() {
+    async fn list_only_returns_summary_fields_for_files_with_large_descriptions() {
         let directory = tempfile::tempdir().unwrap();
         let (store, _) = Store::open(directory.path().join("database.db"))
             .await
             .unwrap();
         store.run(|db| {
-            let text = format!("{} 100%_\\match", "x".repeat(1024 * 1024));
+            let text = "x".repeat(1024 * 1024);
             db.execute(
                 "INSERT INTO Drops(Id,Slug,Description,IsPrivate,DropPasswordHash,IsFavorite,FileName,FileHash,FileSizeBytes,ContentType,Location,CreatedAt)
                  VALUES('A','one',?,0,'secret',1,'note.txt','hash',12,'text/plain','location','2026-01-01')",
@@ -397,27 +370,13 @@ mod tests {
             )?;
             Ok(())
         }).await.unwrap();
-        let list = store
-            .list(String::new(), "created_at", "desc", 1)
-            .await
-            .unwrap();
-        let matching = store
-            .list("100%_\\match".into(), "name", "asc", 1)
-            .await
-            .unwrap();
+        let list = store.list("created_at", "desc", 1).await.unwrap();
         let expected = serde_json::json!([{
             "slug":"one", "name":"note.txt", "mime":"text/plain", "size":12,
             "created":"2026-01-01", "favorite":true, "level":"Password"
         }]);
-        for page in [list, matching] {
-            assert_eq!(page.count, 1);
-            assert_eq!(serde_json::to_value(page.drops).unwrap(), expected);
-        }
-        let absent = store
-            .list("100%_other".into(), "name", "asc", 1)
-            .await
-            .unwrap();
-        assert_eq!(absent.count, 0);
+        assert_eq!(list.count, 1);
+        assert_eq!(serde_json::to_value(list.drops).unwrap(), expected);
     }
 
     #[tokio::test]

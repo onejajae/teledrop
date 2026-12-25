@@ -3,7 +3,7 @@
     let loading = false;
     const requests = new WeakMap();
     const root = () => document.getElementById("drop-list");
-    const fields = ["search", "sort", "direction", "pageNumber"];
+    const fields = ["sort", "direction", "pageNumber"];
     const selected = () => document.querySelector("#drop-pane [data-drop-slug]")?.dataset.dropSlug || "";
     const readState = () => JSON.parse(root()?.dataset.listState || "{}");
     let desired = readState();
@@ -61,8 +61,6 @@
             else row.removeAttribute("aria-current");
         }
         for (const link of list.querySelectorAll("a[hx-get]")) link.pathname = location.pathname;
-        const form = list.querySelector("form");
-        if (form) form.action = location.pathname;
     });
     document.addEventListener("htmx:finally:request", event => {
         const request = requests.get(event.detail.ctx);
@@ -77,18 +75,17 @@
                 const target = document.getElementById(request.focusId);
                 if (target?.getClientRects().length) target.focus();
                 if (document.activeElement === document.body) {
-                    const fallback = request.focusId.startsWith("drop-search-") ? "drop-search-toggle" : "drop-list-heading";
-                    document.getElementById(fallback)?.focus();
+                    document.getElementById("drop-list-heading")?.focus();
                 }
             }
         }
         const status = document.getElementById("drop-list-status");
-        tdI18n.setText(status, successful ? root().getAttribute("data-i18n-summary") : "",
+        tdI18n.setText(status, successful ? "List.Summary" : "",
             JSON.parse(root()?.getAttribute("data-i18n-args") || "[]"));
     });
     document.addEventListener("drop-change-started", () => { generation++; });
     document.addEventListener("drop-change-finished", event => {
-        // An invalidated search still needs a result even if the write failed.
+        // An invalidated list request still needs a result even if the write failed.
         if (!event.detail.changed && !loading) return;
         const list = root();
         if (!list) return;

@@ -81,7 +81,7 @@ test("conditional downloads resume only for a current file and normalize ranges"
     }
 });
 
-test("list search includes edited descriptions and invalid page numbers fall back to page one", async ({
+test("legacy search parameters are ignored and invalid page numbers fall back to page one", async ({
     request,
 }) => {
     const file = await upload(request, {}, "before");
@@ -94,9 +94,10 @@ test("list search includes edited descriptions and invalid page numbers fall bac
     expect((await update("Favorite", { IsFavorite: "true" })).headers()["x-drop-outcome"]).toBe("changed");
     for (let i = 0; i < 20; i++) await upload(request);
     const list = async (query) => (await (await request.get("/?handler=DropList&" + query)).text());
-    const filtered = await list("search=after");
-    expect(filtered.match(/class="td-drop-row/g)).toHaveLength(1);
-    expect(filtered).toContain(file.slug);
+    const unfiltered = await list("search=after");
+    expect(unfiltered.match(/class="td-drop-row/g)).toHaveLength(20);
+    expect(unfiltered).not.toContain("search=");
+    expect(await (await request.get("/drops/" + file.slug)).text()).toContain("after");
     expect((await list("pageNumber=2")).match(/class="td-drop-row/g)).toHaveLength(1);
     expect((await list("pageNumber=2147483648")).match(/class="td-drop-row/g)).toHaveLength(20);
 });

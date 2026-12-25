@@ -99,9 +99,9 @@ test("password unlock shows the PDF and supports page navigation", async ({
     await visitor.close();
 });
 
-test("language, theme, list search, sort, and pagination", async ({ page, request }) => {
+test("language, theme, sort, and pagination", async ({ page, request }) => {
     for (let i = 1; i <= 21; i++)
-        await upload(request, { name: `note-${String(i).padStart(2, "0")}.txt` }, i === 11 ? "find_%" : "");
+        await upload(request, { name: `note-${String(i).padStart(2, "0")}.txt` });
     await login(page);
     await expect(page.locator(".td-drop-row")).toHaveCount(20);
     await page.locator("#drop-list-next").click();
@@ -109,11 +109,8 @@ test("language, theme, list search, sort, and pagination", async ({ page, reques
     await page.locator("#drop-sort-toggle").click();
     await page.locator("#drop-sort-name").click();
     await expect(page.locator(".td-drop-row").first()).toContainText("note-21");
-    await page.locator("[data-toggle-search]").click();
-    await page.locator("#drop-search-input").fill("find_%");
-    await page.locator("#drop-search-submit").click();
-    await expect(page.locator(".td-drop-row")).toHaveCount(1);
-    await expect(page.locator(".td-drop-row")).toHaveText(/note-11/);
+    await expect(page.locator(".td-drop-row")).toHaveCount(20);
+    await expect(page.locator("#drop-list input, #drop-search-toggle")).toHaveCount(0);
     await page.locator("#language-toggle").click();
     await page.locator("#language-en").click();
     await expect(page.locator("html")).toHaveAttribute("lang", "en");

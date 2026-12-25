@@ -12,19 +12,14 @@ test.afterEach(async ({ page }) => {
     expect(await page.pageErrors()).toEqual([]);
 });
 
-test("home, two details and history share one filtered list and keep the visible row in place", async ({
+test("home, two details and history share one sorted list and keep the visible row in place", async ({
     page, request, baseURL,
 }) => {
     await page.setViewportSize({ width: 390, height: 620 });
     const files = [];
     for (let i = 0; i < 34; i++) files.push(await upload(request, { name: "note-" + (i + 10) + ".txt" }));
-    await upload(request, { name: "unrelated.txt" });
     await login(page);
     const homeTitle = await page.title();
-    await page.click("#drop-search-toggle");
-    await page.fill("#drop-search-input", "note-");
-    await page.click("#drop-search-submit");
-    await expect(page.locator("#drop-search-clear")).toBeVisible();
     await page.click("#drop-sort-toggle");
     await page.click("#drop-sort-name");
     await expect(page.locator(".td-drop-row").first()).toContainText("note-43.txt");
@@ -61,7 +56,7 @@ test("home, two details and history share one filtered list and keep the visible
     await expect(page).toHaveTitle(homeTitle);
     await expect(page.locator("#drop-list .is-current")).toHaveCount(0);
     expect(await list.evaluate(el => el === document.getElementById("drop-list"))).toBe(true);
-    await expect(page.locator("#drop-search-input")).toHaveValue("note-");
+    await expect(page.locator("#drop-sort-name")).toHaveAttribute("aria-checked", "true");
     await expect(page.locator("#drop-list-prev")).toBeVisible();
     expect(fragments).toEqual([a, b, a, b, a, null].map(file =>
         ["fetch", baseURL + (file ? "/drops/" + file.slug : "/")]));
@@ -219,16 +214,16 @@ test("owner share view, PDF and home navigation initialize and release previews"
     expect(await list.evaluate(el => el.isConnected)).toBe(true);
 });
 
-test("native links keep list filters without JavaScript", async ({ browser, request, baseURL }) => {
+test("native links keep the sort order without JavaScript", async ({ browser, request, baseURL }) => {
     const file = await upload(request, { name: "match.txt" });
     await upload(request, { name: "other.txt" });
     const plain = await browser.newPage({ baseURL, javaScriptEnabled: false });
     try {
         await login(plain);
-        await plain.goto("/?search=match&sort=name&direction=asc");
+        await plain.goto("/?sort=name&direction=asc");
         await openFile(plain, file);
-        expect(new URL(plain.url()).searchParams.get("search")).toBe("match");
-        await expect(plain.locator(".td-drop-row")).toHaveCount(1);
+        expect(new URL(plain.url()).searchParams.get("direction")).toBe("asc");
+        await expect(plain.locator(".td-drop-row")).toHaveCount(2);
         await expect(plain.locator("#drop-sort-name")).toHaveAttribute("aria-checked", "true");
     } finally { await plain.close(); }
 });
