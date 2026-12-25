@@ -16,7 +16,7 @@
 # WSL
 *Zone.identifier
 
-# node — 생성된 CSS는 커밋하고, htmx·PDF.js·Pretendard는 npm 설치 때 복사한다 (docs/DESIGN.md '개발 명령' 참고)
+# node — 생성된 CSS는 커밋하고, htmx·PDF.js·Pretendard는 npm 설치 때 복사한다 (docs/testing.md 참고)
 node_modules/
 ui/wwwroot/js/htmx.min.js
 ui/wwwroot/js/pdfjs/
