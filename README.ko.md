@@ -34,7 +34,7 @@ docker run --rm -it ghcr.io/onejajae/teledrop:latest hash-password
 > **주의사항:** `compose.yml`에 해시를 직접 작성할 때 모든 `$`를 `$$`로 바꿔야 합니다.
 >
 > ```yaml
-> WEB_PASSWORD: '$$argon2id$$v=19$$m=65536,t=3,p=1$$<salt>$$<hash>'
+> WEB_PASSWORD: '$$argon2id$$v=19$$m=65536,t=3,p=4$$<salt>$$<hash>'
 > ```
 >
 > 위 값은 형식 예시입니다. 생성한 전체 해시를 사용하세요. `docker run --env`에서는 `$`를 바꾸지 않고 값을 작은따옴표로 감쌉니다.

@@ -34,7 +34,7 @@ Enter the password twice with hidden input. The command prints the hash and exit
 > **Warning:** Replace every `$` with `$$` when writing the hash directly in `compose.yml`.
 >
 > ```yaml
-> WEB_PASSWORD: '$$argon2id$$v=19$$m=65536,t=3,p=1$$<salt>$$<hash>'
+> WEB_PASSWORD: '$$argon2id$$v=19$$m=65536,t=3,p=4$$<salt>$$<hash>'
 > ```
 >
 > This is a format example; use your complete generated hash. With `docker run --env`, keep single `$` characters and enclose the value in single quotes.

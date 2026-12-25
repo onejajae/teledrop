@@ -57,6 +57,7 @@ fn stdin_reads_only_one_line_and_preserves_spaces() {
     let result = child.wait_with_output().unwrap();
     assert!(result.status.success());
     let text = String::from_utf8(result.stdout).unwrap();
+    assert!(text.starts_with("$argon2id$v=19$m=65536,t=3,p=4$"));
     let hash = PasswordHash::new(text.trim()).unwrap();
     assert!(
         Argon2::default()

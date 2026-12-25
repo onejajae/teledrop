@@ -28,7 +28,7 @@ pub fn hash(password: &str) -> anyhow::Result<String> {
     let argon = Argon2::new(
         Algorithm::Argon2id,
         Version::V0x13,
-        Params::new(65536, 3, 1, None)?,
+        Params::new(65536, 3, 4, None)?,
     );
     Ok(argon.hash_password(password.as_bytes())?.to_string())
 }
@@ -687,12 +687,12 @@ mod tests {
     }
 
     #[test]
-    fn argon2id_hashes_match_existing_credentials_and_are_salted() {
+    fn new_argon2id_hashes_use_four_lanes_and_random_salts() {
         let password = "test-비밀번호 $";
         let hash1 = hash(password).unwrap();
         let hash2 = hash(password).unwrap();
         assert_ne!(hash1, hash2);
-        assert!(hash1.starts_with("$argon2id$v=19$m=65536,t=3,p=1$"));
+        assert!(hash1.starts_with("$argon2id$v=19$m=65536,t=3,p=4$"));
         assert!(verify(&hash1, password));
         assert!(!verify(&hash1, "wrong"));
         assert!(!verify("invalid", password));

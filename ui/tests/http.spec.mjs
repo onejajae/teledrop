@@ -5,6 +5,7 @@ import {
     credentials,
     dropId,
     loginHttp,
+    ownerHash,
     startServer,
     token,
     upload,
@@ -15,46 +16,48 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { request as httpRequest } from "node:http";
 
-test("four-lane Argon2id works for owner sign-in and password-protected drops", async ({
-    directory, playwright,
-}) => {
-    // Node.js Argon2id fixture for the test password, independent of the server's hash command.
-    const hash = "$argon2id$v=19$m=65536,t=3,p=4$dGVsZWRyb3AtZml4dHVyZQ$y8skk5o36Qx9brxsai6nRt4fx1r3cmSbvMz8UjZNnGw";
-    const server = await startServer(directory, { WEB_PASSWORD: hash });
-    const owner = await playwright.request.newContext({ baseURL: server.url });
-    const guest = await playwright.request.newContext({ baseURL: server.url });
-    try {
-        const rejected = await owner.post("/login", {
-            form: { ...credentials, Password: "incorrect", __RequestVerificationToken: await token(owner) },
-            maxRedirects: 0,
-        });
-        expect(rejected.status()).toBe(200);
-        expect((await owner.get("/", { maxRedirects: 0 })).status()).toBe(302);
-        await loginHttp(owner);
-        const file = await upload(owner);
-        const db = new DatabaseSync(join(directory, "database.db"));
+// Node.js Argon2id fixture for the test password, independent of the server's hash command.
+const fourLaneHash = "$argon2id$v=19$m=65536,t=3,p=4$dGVsZWRyb3AtZml4dHVyZQ$y8skk5o36Qx9brxsai6nRt4fx1r3cmSbvMz8UjZNnGw";
+for (const [lanes, hash] of [[1, ownerHash], [4, fourLaneHash]]) {
+    test(`Argon2id p=${lanes} works for owner sign-in and password-protected drops`, async ({
+        directory, playwright,
+    }) => {
+        const server = await startServer(directory, { WEB_PASSWORD: hash });
+        const owner = await playwright.request.newContext({ baseURL: server.url });
+        const guest = await playwright.request.newContext({ baseURL: server.url });
         try {
-            db.prepare("UPDATE Drops SET IsPrivate=0, DropPasswordHash=? WHERE Slug=?").run(hash, file.slug);
+            const rejected = await owner.post("/login", {
+                form: { ...credentials, Password: "incorrect", __RequestVerificationToken: await token(owner) },
+                maxRedirects: 0,
+            });
+            expect(rejected.status()).toBe(200);
+            expect((await owner.get("/", { maxRedirects: 0 })).status()).toBe(302);
+            await loginHttp(owner);
+            const file = await upload(owner);
+            const db = new DatabaseSync(join(directory, "database.db"));
+            try {
+                db.prepare("UPDATE Drops SET IsPrivate=0, DropPasswordHash=? WHERE Slug=?").run(hash, file.slug);
+            } finally {
+                db.close();
+            }
+            const path = "/d/" + file.slug;
+            expect((await owner.get(path)).status()).toBe(200);
+            const csrf = await token(guest, file.url);
+            const unlock = password => guest.post(file.url + "?handler=Unlock", {
+                form: { DropPassword: password, __RequestVerificationToken: csrf },
+                maxRedirects: 0,
+            });
+            expect((await unlock("incorrect")).status()).toBe(401);
+            expect((await guest.get(path)).status()).toBe(401);
+            expect((await unlock(credentials.Password)).status()).toBe(302);
+            expect(await (await guest.get(path)).text()).toBe("0123456789");
         } finally {
-            db.close();
+            await guest.dispose();
+            await owner.dispose();
+            await server.stop();
         }
-        const path = "/d/" + file.slug;
-        expect((await owner.get(path)).status()).toBe(200);
-        const csrf = await token(guest, file.url);
-        const unlock = password => guest.post(file.url + "?handler=Unlock", {
-            form: { DropPassword: password, __RequestVerificationToken: csrf },
-            maxRedirects: 0,
-        });
-        expect((await unlock("incorrect")).status()).toBe(401);
-        expect((await guest.get(path)).status()).toBe(401);
-        expect((await unlock(credentials.Password)).status()).toBe(302);
-        expect(await (await guest.get(path)).text()).toBe("0123456789");
-    } finally {
-        await guest.dispose();
-        await owner.dispose();
-        await server.stop();
-    }
-});
+    });
+}
 
 test("API key and session have separate scopes, with CSRF on web mutations", async ({ request }) => {
     expect((await request.post("/api/upload")).status()).toBe(401);
@@ -478,7 +481,7 @@ test("missing, blank or different password confirmation leaves the prior access 
         expect((await save({ ConfirmDropPassword: " secret-value " })).headers()["x-drop-outcome"]).toBe("changed");
         const protectedState = state();
         expect(protectedState.IsPrivate).toBe(0);
-        expect(protectedState.DropPasswordHash).toBeTruthy();
+        expect(protectedState.DropPasswordHash).toMatch(/^\$argon2id\$v=19\$m=65536,t=3,p=4\$/);
         for (const confirmation of [{}, { ConfirmDropPassword: " " }, { ConfirmDropPassword: "secret-value" }]) {
             const response = await save(confirmation);
             expect(response.headers()["x-drop-outcome"]).toBe("invalid");
