@@ -140,7 +140,7 @@ docker run --rm -it teledrop:local hash-password
 
 ## Rust로 로컬 실행
 
-Node.js 24, rustup과 C 컴파일러를 설치한 뒤 저장소 루트에서 실행하세요. 비밀번호를 두 번 입력하면 서버에서 사용할 해시가 생성됩니다.
+Node.js 26, rustup과 C 컴파일러를 설치한 뒤 저장소 루트에서 실행하세요. 비밀번호를 두 번 입력하면 서버에서 사용할 해시가 생성됩니다.
 
 ```sh
 npm --prefix ui ci

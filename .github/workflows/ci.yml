@@ -19,7 +19,7 @@ env:
 jobs:
   test:
     name: Rust checks
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -40,9 +40,9 @@ jobs:
       matrix:
         include:
           - arch: amd64
-            runner: ubuntu-24.04
+            runner: ubuntu-26.04
           - arch: arm64
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     permissions:
@@ -99,7 +99,7 @@ jobs:
       - uses: actions/setup-node@v7
         if: matrix.arch == 'amd64'
         with:
-          node-version: '24'
+          node-version: '26'
           cache: npm
           cache-dependency-path: ui/package-lock.json
       - name: Test the release binary over HTTP and in Chromium
@@ -125,7 +125,7 @@ jobs:
     name: Publish multi-platform image
     needs: [test, image]
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read

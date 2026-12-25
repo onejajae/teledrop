@@ -140,7 +140,7 @@ Replace the image name in the run examples with `teledrop:local`.
 
 ## Run the Rust server locally
 
-Install rustup, Node.js 24 and a C compiler, then run these commands from the repository root. The password command prompts twice and prints the Argon2id hash.
+Install rustup, Node.js 26 and a C compiler, then run these commands from the repository root. The password command prompts twice and prints the Argon2id hash.
 
 ```sh
 npm --prefix ui ci
