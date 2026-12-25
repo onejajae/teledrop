@@ -60,6 +60,8 @@ test("conditional downloads resume only for a current file and normalize ranges"
     const future = new Date(Date.now() + 86400000).toUTCString();
     for (const headers of [
         { Range: "bytes=2-", "If-Range": older },
+        { Range: "bytes=2-", "If-Range": future },
+        { Range: "bytes=2-", "If-Range": "invalid" },
         { Range: "bytes=0-1,5-7" },
         { Range: "bytes=bad" },
         { Range: "bytes=4-2" },

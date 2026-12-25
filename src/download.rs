@@ -48,7 +48,33 @@ fn single_range(value: &str, length: u64) -> Option<HeaderValue> {
     range.parse().ok()
 }
 
-async fn prepare_request(path: &std::path::Path, headers: &mut HeaderMap) {
+// ServeFile checks preconditions against its own metadata tag. Translate the
+// content tag into a wildcard or a guaranteed non-match, so it still handles
+// precedence over date conditions and checks that the file actually exists.
+fn translate_conditions(headers: &mut HeaderMap, etag: &str) {
+    for name in [header::IF_MATCH, header::IF_NONE_MATCH] {
+        if !headers.contains_key(&name) {
+            continue;
+        }
+        let matches = headers.get_all(&name).iter().any(|value| {
+            value.to_str().is_ok_and(|line| {
+                line.trim() == "*"
+                    || line.split(',').map(str::trim).any(|tag| {
+                        tag == etag
+                            || (name == header::IF_NONE_MATCH
+                                && tag.strip_prefix("W/") == Some(etag))
+                    })
+            })
+        });
+        headers.insert(
+            name,
+            HeaderValue::from_static(if matches { "*" } else { "\"\"" }),
+        );
+    }
+}
+
+async fn prepare_request(path: &std::path::Path, headers: &mut HeaderMap, etag: &str) {
+    translate_conditions(headers, etag);
     let now = SystemTime::now();
     for name in [header::IF_MODIFIED_SINCE, header::IF_UNMODIFIED_SINCE] {
         if http_date(headers, name.clone()).is_some_and(|date| date > now) {
@@ -66,13 +92,19 @@ async fn prepare_request(path: &std::path::Path, headers: &mut HeaderMap) {
     let Ok(meta) = tokio::fs::metadata(path).await else {
         return;
     };
-    if let Some(date) = http_date(headers, header::IF_RANGE)
-        && let Ok(modified) = meta.modified()
-        && modified
-            .duration_since(date)
-            .is_ok_and(|elapsed| elapsed.as_secs() > 0)
-    {
-        return;
+    if let Some(value) = headers.get(header::IF_RANGE) {
+        let matches_date = http_date(headers, header::IF_RANGE).is_some_and(|date| {
+            meta.modified().is_ok_and(|modified| {
+                modified
+                    .duration_since(date)
+                    .is_ok_and(|delta| delta.as_secs() == 0)
+            })
+        });
+        if headers.get_all(header::IF_RANGE).iter().nth(1).is_some()
+            || (value != etag && !matches_date)
+        {
+            return;
+        }
     }
     if let Ok(raw) = range.to_str()
         && let Some(normalized) = single_range(raw, meta.len())
@@ -87,7 +119,8 @@ pub async fn serve(
     d: &DropFile,
     inline: bool,
 ) -> HttpResult<Response> {
-    prepare_request(&path, request.headers_mut()).await;
+    let etag = format!("\"{}\"", d.hash);
+    prepare_request(&path, request.headers_mut(), &etag).await;
     let mut r = match ServeFile::new(path).try_call(request).await {
         Ok(response) => response.into_response(),
         Err(e) => match e.kind() {
@@ -97,6 +130,12 @@ pub async fn serve(
             _ => return Err(anyhow::Error::from(e).into()),
         },
     };
+    if r.status().is_success() || r.status() == StatusCode::NOT_MODIFIED {
+        r.headers_mut().insert(
+            header::ETAG,
+            HeaderValue::from_str(&etag).map_err(anyhow::Error::from)?,
+        );
+    }
     // ServeFile represents an empty file as "bytes 0-0/0". No byte exists at offset zero.
     if r.status() == StatusCode::PARTIAL_CONTENT
         && r.headers()

@@ -406,6 +406,44 @@ test("a failed delete commit preserves both the row and the file", async ({ requ
     }
 });
 
+test("resuming after a URL is reused requires the current strong content tag", async ({ request }) => {
+    const a = await upload(request);
+    const b = await upload(request, { buffer: Buffer.from("ABCDEFGHIJ") });
+    const csrf = await loginHttp(request);
+    const path = "/d/" + a.slug;
+    const get = headers => request.get(path, { headers });
+    const tag = text => `"${createHash("sha256").update(text).digest("hex")}"`;
+    const first = await get({ Range: "bytes=0-4" });
+    expect(await first.text()).toBe("01234");
+    const old = first.headers().etag;
+    expect(old).toBe(tag("0123456789"));
+    for (const [file, slug] of [[a, "moved"], [b, a.slug]]) {
+        const renamed = await request.post("/drops/" + file.slug + "?handler=Slug", {
+            form: { __RequestVerificationToken: csrf, DropId: await dropId(request, file.slug), SlugInput: slug },
+            maxRedirects: 0,
+        });
+        expect(renamed.status()).toBe(302);
+    }
+    const current = (await request.head(path)).headers().etag;
+    expect(current).toBe(tag("ABCDEFGHIJ"));
+    const resume = value => get({ Range: "bytes=5-", "If-Range": value });
+    for (const validator of [old, "W/" + current]) {
+        const full = await resume(validator);
+        expect(full.status()).toBe(200);
+        expect(full.headers()["content-range"]).toBeUndefined();
+        expect(await full.text()).toBe("ABCDEFGHIJ");
+    }
+    const rest = await resume(current);
+    expect(rest.status()).toBe(206);
+    expect(await rest.text()).toBe("FGHIJ");
+    expect((await get({ "If-Match": old })).status()).toBe(412);
+    expect((await get({ "If-Match": "W/" + current })).status()).toBe(412);
+    expect((await get({ "If-Match": old + ", " + current })).status()).toBe(200);
+    const cached = await get({ "If-None-Match": "W/" + current });
+    expect(cached.status()).toBe(304);
+    expect(cached.headers().etag).toBe(current);
+});
+
 test("a reused slug rejects stale forms and state fragments", async ({ request, server }) => {
     const a = await upload(request);
     const b = await upload(request);
