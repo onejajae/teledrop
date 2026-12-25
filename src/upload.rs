@@ -193,7 +193,7 @@ async fn receive(app: App, ctx: Client, request: Request, web: bool) -> HttpResu
             if web {
                 if name != "__RequestVerificationToken"
                     || csrf_ok
-                    || !ctx.valid_csrf(&read_value(field, 4096).await?)
+                    || !security::equal(&ctx.csrf, &read_value(field, 4096).await?)
                 {
                     return Err(StatusCode::BAD_REQUEST.into());
                 }

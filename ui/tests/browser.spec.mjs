@@ -1,4 +1,4 @@
-import { test, expect, dropId, login, upload } from "./server.mjs";
+import { test, expect, credentials, dropId, login, upload } from "./server.mjs";
 import { readFile } from "node:fs/promises";
 
 test("owner uploads, edits, renames, shares and deletes a file", async ({ page, browser, baseURL }) => {
@@ -266,3 +266,18 @@ for (const fail of [false, true]) {
         expect(await page.pageErrors()).toEqual([]);
     });
 }
+
+test("a stale login tab and language form survive changes in sign-in state", async ({ page, context }) => {
+    await page.goto("/login");
+    const second = await context.newPage();
+    await login(second);
+    await page.fill("#Username", credentials.Username);
+    await page.fill("#Password", credentials.Password);
+    await page.click(".td-login button[type=submit]");
+    await expect(page.locator("#upload-form")).toBeVisible();
+    await context.clearCookies({ name: "teledrop.owner" });
+    await page.click("#language-toggle");
+    await page.click("#language-en");
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(page.locator("#language-error")).toBeHidden();
+});

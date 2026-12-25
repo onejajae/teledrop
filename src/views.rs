@@ -198,6 +198,7 @@ impl App {
             "lang": ctx.lang,
             "owner": ctx.owner,
             "csrf": ctx.csrf,
+            "browser_csrf": ctx.browser_csrf,
             "origin": ctx.origin,
             "uri": ctx.uri,
             "nonce": ctx.nonce,

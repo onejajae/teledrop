@@ -45,10 +45,10 @@ fn local_url(value: Option<&String>) -> &str {
         })
         .unwrap_or("/")
 }
-pub fn csrf(ctx: &Client, form: &Fields) -> HttpResult<()> {
+pub fn csrf(expected: &str, form: &Fields) -> HttpResult<()> {
     if !form
         .get("__RequestVerificationToken")
-        .is_some_and(|v| ctx.valid_csrf(v))
+        .is_some_and(|v| security::equal(expected, v))
     {
         return Err(StatusCode::BAD_REQUEST.into());
     }
@@ -72,10 +72,14 @@ pub async fn sign_in(
     Query(q): Query<Fields>,
     Posted(mut f): Posted,
 ) -> HttpResult<Response> {
-    csrf(&ctx, &f)?;
+    csrf(&ctx.browser_csrf, &f)?;
+    let return_url = f.remove("ReturnUrl");
+    let url = local_url(return_url.as_ref().or(q.get("ReturnUrl")));
+    if ctx.owner {
+        return Ok(redirect(url));
+    }
     let username = f.remove("Username").unwrap_or_default();
     let password = Zeroizing::new(f.remove("Password").unwrap_or_default());
-    let url = local_url(f.get("ReturnUrl").or(q.get("ReturnUrl")));
     let error = if username.trim().is_empty() || password.trim().is_empty() {
         "Login.Required"
     } else {
@@ -130,7 +134,7 @@ pub async fn logout(
     if !ctx.owner {
         return Ok(challenge(&ctx));
     }
-    csrf(&ctx, &f)?;
+    csrf(&ctx.csrf, &f)?;
     if !q
         .get("handler")
         .is_some_and(|s| s.eq_ignore_ascii_case("Logout"))
@@ -146,7 +150,7 @@ pub async fn language(
     headers: HeaderMap,
     Posted(f): Posted,
 ) -> HttpResult<Response> {
-    csrf(&ctx, &f)?;
+    csrf(&ctx.browser_csrf, &f)?;
     let lang = f.get("language").map(String::as_str).unwrap_or("");
     if !matches!(lang, "ko" | "en") {
         return Err(StatusCode::BAD_REQUEST.into());

@@ -733,3 +733,20 @@ test("owner pane requests return only their content and recheck authorization", 
         }
     } finally { await guest.dispose(); }
 });
+
+test("web errors have localized content and owner mutations reject browser-only CSRF tokens", async ({ request }) => {
+    const guest = await token(request);
+    await loginHttp(request);
+    const bad = await request.post("/?handler=Logout", {
+        form: { __RequestVerificationToken: guest }, headers: { "Accept-Language": "ko" },
+    });
+    expect(bad.status()).toBe(400);
+    expect(await bad.text()).toContain("요청을 처리하지 못했습니다.");
+    const missing = await request.get("/no-such-file", { headers: { "Accept-Language": "en" } });
+    expect(missing.status()).toBe(404);
+    expect(await missing.text()).toContain("File or page not found.");
+    const unknown = await request.get("/unknown/nested/path");
+    expect(unknown.status()).toBe(404);
+    expect(unknown.headers()["content-type"]).toContain("text/html");
+    expect((await request.post("/settings/language", { form: { language: "ko" } })).status()).toBe(400);
+});

@@ -12,7 +12,7 @@
         {% endfor %}
     </div>
     <form id="language-form" method="post" action="/settings/language">
-        <input type="hidden" name="__RequestVerificationToken" value="{{ csrf }}" />
+        <input type="hidden" name="__RequestVerificationToken" value="{{ browser_csrf }}" />
         <input type="hidden" name="returnUrl" value="{{ uri }}" >
         <div id="language-fallback">
             <label for="language-native" class="sr-only" data-i18n-text="Language.Label">{{ t("Language.Label") }}</label>

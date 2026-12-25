@@ -2,7 +2,7 @@ use crate::App;
 use argon2::{Algorithm, Argon2, Params, PasswordHash, PasswordHasher, PasswordVerifier, Version};
 use axum::{
     extract::{ConnectInfo, OriginalUri, Request, State},
-    http::{HeaderMap, HeaderValue, header},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::Next,
     response::Response,
 };
@@ -240,6 +240,7 @@ impl App {
 pub struct Client {
     requested_at: i64,
     pub owner: bool,
+    pub browser_csrf: String,
     pub csrf: String,
     pub lang: String,
     pub nonce: String,
@@ -248,11 +249,6 @@ pub struct Client {
     pub origin: String,
     pub hx: bool,
     pub secure: bool,
-}
-impl Client {
-    pub fn valid_csrf(&self, token: &str) -> bool {
-        equal(&self.csrf, token)
-    }
 }
 fn language(headers: &HeaderMap) -> String {
     if let Some(lang @ ("ko" | "en")) = cookie(headers, LANGUAGE) {
@@ -338,12 +334,19 @@ pub async fn middleware(State(app): State<App>, mut request: Request, next: Next
         cookie(headers, CSRF).filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()));
     let fresh = seed.is_none();
     let seed = seed.map(str::to_owned).unwrap_or_else(random);
-    let binding = if owner { &app.owner_binding } else { "guest" };
-    let csrf = hex::encode(
-        mac(&app.key, &[CSRF, binding, &seed])
-            .finalize()
-            .into_bytes(),
-    );
+    let token = |binding: &str| {
+        hex::encode(
+            mac(&app.key, &[CSRF, binding, &seed])
+                .finalize()
+                .into_bytes(),
+        )
+    };
+    let browser_csrf = token("guest");
+    let csrf = if owner {
+        token(&app.owner_binding)
+    } else {
+        browser_csrf.clone()
+    };
     let secure = request.uri().scheme_str() == Some("https")
         || (app.forwarded
             && last_forwarded(headers, "x-forwarded-proto")
@@ -372,6 +375,7 @@ pub async fn middleware(State(app): State<App>, mut request: Request, next: Next
     let ctx = Client {
         requested_at,
         owner,
+        browser_csrf,
         csrf,
         lang: language(headers),
         nonce: random(),
@@ -391,12 +395,14 @@ pub async fn middleware(State(app): State<App>, mut request: Request, next: Next
     request.extensions_mut().insert(ctx.clone());
     let path = request.uri().path();
     let owner_route = matches!(path, "/" | "/upload") || path.starts_with("/drops/");
+    let web_page = path != "/api/upload";
     let mut response = if owner_route && !ctx.owner {
         crate::pages::challenge(&ctx)
     } else {
         next.run(request).await
     };
-    if response.status().is_server_error() {
+    let status = response.status();
+    if status.is_server_error() {
         let ip = client_ip.map_or_else(|| "unknown".to_owned(), |ip| ip.to_string());
         if let Some(err) = response.extensions().get::<Arc<anyhow::Error>>() {
             eprintln!("request failed id={} client={ip}: {err:#}", ctx.request_id);
@@ -407,18 +413,30 @@ pub async fn middleware(State(app): State<App>, mut request: Request, next: Next
                 response.status()
             );
         }
-        if let Ok(mut error) = app
+    }
+    // Keep API and byte-range responses intact, as well as the 401 unlock form.
+    if (status.is_server_error()
+        || (web_page
+            && status.is_client_error()
+            && !matches!(
+                status,
+                StatusCode::RANGE_NOT_SATISFIABLE
+                    | StatusCode::PRECONDITION_FAILED
+                    | StatusCode::UNAUTHORIZED
+            )
+            && !response.headers().contains_key(header::CONTENT_TYPE)))
+        && let Ok(error) = app
             .render(
                 &ctx,
                 "error",
-                serde_json::json!({"request_id":ctx.request_id}),
+                serde_json::json!({"request_id":ctx.request_id, "status":status.as_u16()}),
                 &Default::default(),
             )
             .await
-        {
-            *error.status_mut() = response.status();
-            response = error;
-        }
+    {
+        response.headers_mut().remove(header::CONTENT_LENGTH);
+        response.headers_mut().extend(error.headers().clone());
+        *response.body_mut() = error.into_body();
     }
     if !session_cookie_set(response.headers()) {
         if invalid_session {

@@ -164,7 +164,7 @@ pub async fn change(
         DefaultBodyLimit::max(9 * MAX_DESCRIPTION_UNITS + 4096).apply(&mut request);
     }
     let Posted(mut f) = Posted::from_request(request, &app).await?;
-    csrf(&ctx, &f)?;
+    csrf(&ctx.csrf, &f)?;
     let id = f
         .remove("DropId")
         .filter(|id| !id.is_empty())
@@ -323,7 +323,7 @@ pub async fn unlock(
     Query(q): Query<Fields>,
     Posted(mut f): Posted,
 ) -> HttpResult<Response> {
-    csrf(&ctx, &f)?;
+    csrf(&ctx.browser_csrf, &f)?;
     if !q
         .get("handler")
         .is_some_and(|s| s.eq_ignore_ascii_case("Unlock"))

@@ -176,6 +176,7 @@ async fn main() -> Result<()> {
         .route("/{slug}", get(drops::public).post(drops::unlock))
         .layer(DefaultBodyLimit::max(4 * 1024 * 1024))
         .merge(uploads)
+        .fallback(|| async { StatusCode::NOT_FOUND })
         .layer(axum::middleware::from_fn_with_state(
             app.clone(),
             security::middleware,
