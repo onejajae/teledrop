@@ -33,6 +33,11 @@ pub async fn api(
     }
     receive(app, ctx, request, false).await
 }
+// A new sign-in can replace the browser's CSRF cookie while the file stays selected.
+pub async fn check(Extension(ctx): Extension<Client>) -> impl IntoResponse {
+    (StatusCode::NO_CONTENT, [("x-csrf-token", ctx.csrf)])
+}
+
 pub async fn web(
     State(app): State<App>,
     Extension(ctx): Extension<Client>,
@@ -134,6 +139,19 @@ async fn store_file(app: &App, mut field: Field<'_>, name: String) -> HttpResult
         size,
     })
 }
+pub fn discard_in_flight(request: Request) {
+    // Dropping the body closes HTTP/1 while the client is still writing, so it
+    // can see a broken pipe instead of the error response. Discard only in-flight data,
+    // without delaying the response or soliciting a 100-continue upload.
+    if !request.headers().contains_key(axum::http::header::EXPECT) {
+        let mut body = Limited::new(request.into_body(), 2 * 1024 * 1024);
+        tokio::spawn(async move {
+            let drain = async { while let Some(Ok(_)) = body.frame().await {} };
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(2), drain).await;
+        });
+    }
+}
+
 async fn receive(app: App, ctx: Client, request: Request, web: bool) -> HttpResult<Response> {
     if let Some(limit) = app.upload_limit
         && request
@@ -142,16 +160,7 @@ async fn receive(app: App, ctx: Client, request: Request, web: bool) -> HttpResu
             .and_then(|x| x.to_str().ok()?.parse::<u64>().ok())
             .is_some_and(|n| n > limit as u64)
     {
-        // Dropping the body closes HTTP/1 while the client is still writing, so it
-        // can see a broken pipe instead of the 413. Discard only in-flight data,
-        // without delaying the response or soliciting a 100-continue upload.
-        if !request.headers().contains_key(axum::http::header::EXPECT) {
-            let mut body = Limited::new(request.into_body(), 2 * 1024 * 1024);
-            tokio::spawn(async move {
-                let drain = async { while let Some(Ok(_)) = body.frame().await {} };
-                let _ = tokio::time::timeout(std::time::Duration::from_secs(2), drain).await;
-            });
-        }
+        discard_in_flight(request);
         return Err(StatusCode::PAYLOAD_TOO_LARGE.into());
     }
     let content = security::header(request.headers(), "content-type")

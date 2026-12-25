@@ -492,6 +492,9 @@ pub async fn middleware(State(app): State<App>, mut request: Request, next: Next
     let mut response = if let Some(err) = auth_error {
         HttpError::Internal(err).into_response()
     } else if owner_route && !ctx.owner() {
+        if path == "/upload" && request.method() == axum::http::Method::POST {
+            crate::upload::discard_in_flight(request);
+        }
         crate::pages::challenge(&ctx)
     } else {
         next.run(request).await

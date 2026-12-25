@@ -1,5 +1,6 @@
 import { test, expect, credentials, dropId, login, upload } from "./server.mjs";
-import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { readFile, writeFile, truncate } from "node:fs/promises";
 
 test("owner uploads, edits, renames, shares and deletes a file", async ({ page, browser, baseURL }) => {
     const errors = [];
@@ -189,9 +190,13 @@ test("changing language preserves the selected file and translates a failed uplo
     await login(page);
     const selected = page.locator("#upload-file");
     await selected.setInputFiles({ name: "원본.txt", mimeType: "text/plain", buffer: Buffer.from("retry") });
-    await page.route("**/upload", route => route.fulfill({ status: 413 }), { times: 1 });
+    await page.route("**/upload", route => {
+        if (route.request().method() === "HEAD") return route.continue();
+        return route.fulfill({ status: 413 });
+    });
     await page.locator("#upload-submit").click();
     await expect(page.locator("#upload-progress-label")).toHaveText("파일이 최대 크기를 초과했습니다.");
+    await page.unroute("**/upload");
     await page.locator("#language-toggle").click();
     await page.locator("#language-en").click();
     await expect(page.locator("#upload-progress-label")).toHaveText("The file exceeds the maximum size.");
@@ -280,4 +285,38 @@ test("a stale login tab and language form survive changes in sign-in state", asy
     await page.click("#language-en");
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(page.locator("#language-error")).toBeHidden();
+});
+
+test("an expired upload checks the session before sending and keeps the selected file for retry", async ({
+    page, context, directory,
+}) => {
+    await login(page);
+    const methods = [];
+    page.on("request", req => {
+        if (new URL(req.url()).pathname === "/upload") methods.push(req.method());
+    });
+    await context.clearCookies();
+    const selected = page.locator("#upload-file");
+    for (const size of [80 * 1024 * 1024, 2048]) {
+        const path = join(directory, "upload.bin");
+        await writeFile(path, "");
+        await truncate(path, size);
+        await selected.setInputFiles(path);
+        await page.click("#upload-submit");
+        await expect(page.locator("#upload-login")).toBeVisible();
+        await expect(page.locator("#upload-progress-label")).toHaveAttribute("data-i18n-text", "Upload.Expired");
+        expect(await selected.evaluate(input => input.files[0].size)).toBe(size);
+    }
+    expect(methods).toEqual(["HEAD", "HEAD"]);
+    const popup = context.waitForEvent("page");
+    await page.click("#upload-login");
+    const tab = await popup;
+    await tab.fill("#Username", credentials.Username);
+    await tab.fill("#Password", credentials.Password);
+    await tab.click(".td-login button[type=submit]");
+    await expect(tab.locator("#upload-form")).toBeVisible();
+    await tab.close();
+    await page.click("#upload-submit");
+    await expect(page.locator("#drop-heading")).toHaveText("upload.bin");
+    expect(methods).toEqual(["HEAD", "HEAD", "HEAD", "POST"]);
 });

@@ -164,7 +164,12 @@ async fn main() -> Result<()> {
     }));
     let uploads = Router::new()
         .route("/api/upload", post(upload::api))
-        .route("/upload", get(pages::upload_page).post(upload::web))
+        .route(
+            "/upload",
+            get(pages::upload_page)
+                .head(upload::check)
+                .post(upload::web),
+        )
         .layer(upload_limit.map_or_else(DefaultBodyLimit::disable, DefaultBodyLimit::max));
     let dynamic = Router::new()
         .route("/", get(pages::home).post(pages::logout))

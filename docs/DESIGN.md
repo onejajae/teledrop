@@ -104,7 +104,7 @@ SQLite `Drops`에 파일 ID, Slug, 메모, 공개 범위, 비밀번호 해시, �
 
 Rust 바이너리 하나가 Axum·Tokio 서버와 `hash-password` 명령을 제공한다. SQLite와 Argon2 작업은 블로킹 작업 풀에서 수행한다. MiniJinja 템플릿과 [한국어·영어 문구](../locales/ui.json)는 바이너리에 포함하고 정적 자산은 `ui/wwwroot/`에서 제공한다.
 
-htmx 4로 HTML을 교체한다. 일반적인 오류 응답은 교체하지 않고 잠금 해제 폼의 `401` HTML만 예외로 허용한다. 웹 업로드만 [XHR 전송](../ui/wwwroot/js/upload.js)을 사용해 실제 전송 진행률을 표시하고 장시간 업로드에 기본 요청 시간 제한을 적용하지 않는다. 서버가 저장을 마친 뒤 `204`와 `HX-Redirect`로 새 주소를 알린다.
+htmx 4로 HTML을 교체한다. 일반적인 오류 응답은 교체하지 않고 잠금 해제 폼의 `401` HTML만 예외로 허용한다. JavaScript가 켜져 있으면 `HEAD /upload`로 세션을 먼저 확인하고 현재 CSRF 토큰을 받는다. 세션이 만료되면 선택한 파일을 유지하고 새 탭에서 로그인한 뒤 다시 제출하도록 안내한다. 웹 업로드만 [XHR 전송](../ui/wwwroot/js/upload.js)을 사용해 실제 전송 진행률을 표시하고 장시간 업로드에 기본 요청 시간 제한을 적용하지 않는다. 서버가 저장을 마친 뒤 `204`와 `HX-Redirect`로 새 주소를 알린다.
 
 언어는 선택 쿠키, `Accept-Language`, 영어 순으로 정한다. `POST /settings/language`는 CSRF를 확인하고 `ko` 또는 `en`을 1년 동안 저장한다. [번역 처리](../ui/wwwroot/js/i18n.js)는 늦게 도착한 HTML에도 현재 문서의 언어를 적용한다. 테마는 브라우저에 저장한다. 스타일은 `ui/Styles/app.css`에서 빌드하며 글꼴과 주요 자산은 내용 해시가 포함된 주소로 제공한다.
 

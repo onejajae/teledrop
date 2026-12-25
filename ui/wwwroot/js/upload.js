@@ -9,6 +9,7 @@ function initializeUpload() {
     const progressWrap = document.getElementById("upload-progress-wrap");
     const progress = document.getElementById("upload-progress");
     const progressLabel = document.getElementById("upload-progress-label");
+    const login = document.getElementById("upload-login");
     const submit = document.getElementById("upload-submit");
 
     const imagePreview = document.getElementById("upload-preview");
@@ -98,8 +99,8 @@ function initializeUpload() {
     form.addEventListener("htmx:config:request", event => {
         event.detail.ctx.request.timeout = 0;
     });
-    form.addEventListener("htmx:before:request", event => {
-        event.detail.ctx.fetch = (url, options) => new Promise((resolve, reject) => {
+    function sendFile(url, options) {
+        return new Promise((resolve, reject) => {
             const xhr = new XMLHttpRequest();
             const abort = () => xhr.abort();
             xhr.open(options.method, url);
@@ -116,6 +117,10 @@ function initializeUpload() {
                     const colon = line.indexOf(":");
                     if (colon > 0) headers.append(line.slice(0, colon), line.slice(colon + 1).trim());
                 }
+                if (headers.get("HX-Redirect") === "/login") {
+                    resolve(new Response(null, { status: 401 }));
+                    return;
+                }
                 resolve(new Response(xhr.status === 204 ? null : xhr.responseText, { status: xhr.status, headers }));
             };
             xhr.onerror = () => reject(new TypeError("Upload failed"));
@@ -125,6 +130,22 @@ function initializeUpload() {
             if (options.signal.aborted) { reject(new DOMException("Upload aborted", "AbortError")); return; }
             xhr.send(options.body);
         });
+    }
+    form.addEventListener("htmx:before:request", event => {
+        event.detail.ctx.fetch = async (url, options) => {
+            // Check before XHR starts sending bytes. Keep this document (and its
+            // FileList) alive if the owner needs to log in from another tab.
+            const check = await fetch(url, {
+                method: "HEAD", headers: { "HX-Request": "true" }, signal: options.signal, redirect: "error",
+            });
+            if (check.headers.get("HX-Redirect") === "/login") return new Response(null, { status: 401 });
+            if (!check.ok) return check;
+            const token = check.headers.get("X-CSRF-Token");
+            if (check.status !== 204 || !token) throw new Error("Upload session check failed");
+            options.body.set("__RequestVerificationToken", token);
+            return sendFile(url, options);
+        };
+        login.hidden = true;
         uploadCard.classList.add("is-uploading");
         progressWrap.hidden = false;
         progress.value = 0;
@@ -140,8 +161,11 @@ function initializeUpload() {
             const restoreFocus = document.activeElement === document.getElementById("upload-progress-title")
                 || document.activeElement === document.body;
             uploadCard.classList.remove("is-uploading");
-            if (restoreFocus) submit.focus();
-            tdI18n.setText(progressLabel, event.detail.ctx.response?.status === 413 ? "Upload.TooLarge" : "Upload.Failed");
+            const status = event.detail.ctx.response?.status;
+            login.hidden = status !== 401;
+            if (restoreFocus) (login.hidden ? submit : login).focus();
+            tdI18n.setText(progressLabel, status === 401 ? "Upload.Expired"
+                : status === 413 ? "Upload.TooLarge" : "Upload.Failed");
         }
     });
 }
