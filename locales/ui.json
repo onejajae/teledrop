@@ -6,6 +6,7 @@
     "Username": "Username",
     "Password": "Password",
     "Error": "Error",
+    "Password.Busy": "Too many password requests. Try again shortly.",
     "Error.NotFound": "File or page not found.",
     "Error.Refresh": "Check the address or open the page again.",
     "Error.Request": "Could not process your request.",
@@ -138,6 +139,7 @@
     "Time.SecondsAgo": "A few seconds ago"
   },
   "ko": {
+    "Password.Busy": "비밀번호 요청이 많습니다. 잠시 후 다시 시도해 주세요.",
     "Home": "홈",
     "Login": "로그인",
     "Logout": "로그아웃",

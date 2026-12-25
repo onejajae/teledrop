@@ -85,7 +85,8 @@ pub async fn sign_in(
     } else {
         let hash = app.owner_password_hash.clone();
         let valid = app
-            .password_work(move || security::verify(&hash, &password))
+            .login_passwords
+            .run(move || security::verify(&hash, &password))
             .await?;
         if valid && username == app.owner_username {
             let mut r = redirect(url);

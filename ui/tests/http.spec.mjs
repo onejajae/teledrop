@@ -788,3 +788,41 @@ test("sorting by name ignores ASCII letter case in both directions", async ({ re
         expect(names).toEqual(direction === "asc" ? ["apple.txt", "Zebra.txt"] : ["Zebra.txt", "apple.txt"]);
     }
 });
+
+test("login and file password queues reject excess requests independently", async ({ request, server }) => {
+    const file = await upload(request);
+    const csrf = await loginHttp(request);
+    const saved = await request.post("/drops/" + file.slug + "?handler=Access", {
+        form: {
+            __RequestVerificationToken: csrf, DropId: await dropId(request, file.slug), Access: "password",
+            NewDropPassword: "example", ConfirmDropPassword: "example",
+        },
+        maxRedirects: 0,
+    });
+    expect(saved.status()).toBe(302);
+
+    // Start both bursts with a guest cookie. Do not reuse a successful login or unlock.
+    const login = await fetch(server.url + "/login");
+    const cookie = login.headers.getSetCookie().find(c => c.startsWith("teledrop.csrf=")).split(";")[0];
+    const token = (await login.text()).match(/name="__RequestVerificationToken" value="([^"]+)"/)[1];
+    const post = (path, fields) => fetch(server.url + path, {
+        method: "POST", headers: { Cookie: cookie, "Accept-Language": "ko" }, redirect: "manual",
+        body: new URLSearchParams({ __RequestVerificationToken: token, ...fields }),
+    });
+    const signIn = () => post("/login", credentials);
+    const unlock = () => post(file.url + "?handler=Unlock", { DropPassword: "example" });
+    const burst = send => Promise.all(Array.from({ length: 8 }, send));
+    const results = await Promise.all([burst(unlock), burst(signIn)]);
+    for (const responses of results) {
+        const busy = responses.filter(r => r.status === 429);
+        expect(busy.length).toBeGreaterThan(0);
+        expect(responses.filter(r => r.status === 302).length).toBeGreaterThanOrEqual(3);
+        for (const response of busy) {
+            expect(response.headers.get("retry-after")).toBe("1");
+            expect(await response.text()).toContain("비밀번호 요청이 많습니다.");
+        }
+        expect(responses.every(r => [302, 429].includes(r.status))).toBe(true);
+    }
+    expect((await signIn()).status).toBe(302);
+    expect((await unlock()).status).toBe(302);
+});

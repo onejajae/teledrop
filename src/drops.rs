@@ -163,8 +163,10 @@ pub async fn change(
                 } else if pw != confirmation {
                     Err(("password_error", "Password.Mismatch"))
                 } else {
-                    let drop_password_hash =
-                        app.password_work(move || security::hash(&pw)).await??;
+                    let drop_password_hash = app
+                        .file_passwords
+                        .run(move || security::hash(&pw))
+                        .await??;
                     Ok(Change::Access(DropAccess::Password { drop_password_hash }))
                 }
             }
@@ -302,7 +304,8 @@ pub async fn unlock(
             let check = drop_password_hash.clone();
             let pw = Zeroizing::new(f.remove("DropPassword").unwrap_or_default());
             if !app
-                .password_work(move || security::verify(&check, &pw))
+                .file_passwords
+                .run(move || security::verify(&check, &pw))
                 .await?
             {
                 return locked(&app, &ctx, &slug, true).await;

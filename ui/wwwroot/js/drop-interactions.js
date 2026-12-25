@@ -102,7 +102,10 @@
         if (!group) {
             if (ctx.sourceElement.matches("[data-public-unlock]") && !successful && ctx.response?.status !== 401) {
                 const error = document.querySelector("[data-public-error]");
-                if (error) { tdI18n.setText(error, "Request.Failed"); error.hidden = false; }
+                if (error) {
+                    tdI18n.setText(error, ctx.response?.status === 429 ? "Password.Busy" : "Request.Failed");
+                    error.hidden = false;
+                }
             }
             return;
         }
@@ -120,7 +123,8 @@
                 desiredFavorite = null;
             }
             const status = ctx.response?.status;
-            message(group, status === 404 || status === 409 ? "Operation.NotFound" : "Operation.Failed");
+            message(group, status === 429 ? "Password.Busy"
+                : status === 404 || status === 409 ? "Operation.NotFound" : "Operation.Failed");
         }
         finishChanges();
         if (successful && outcome === "changed" && !document.querySelector("dialog:modal")

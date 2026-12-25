@@ -83,6 +83,11 @@ test("password unlock shows the PDF and supports page navigation", async ({
     const visitor = await browser.newPage({ baseURL, locale: "ko" });
     const locked = await visitor.goto(file.url);
     expect(locked.status()).toBe(401);
+    await visitor.route("**/*?handler=Unlock", route => route.fulfill({ status: 429 }), { times: 1 });
+    await visitor.locator("#DropPassword").fill("별빛");
+    await visitor.locator("[data-public-unlock] button").click();
+    await expect(visitor.locator("[data-public-error]")).toHaveText("비밀번호 요청이 많습니다. 잠시 후 다시 시도해 주세요.");
+    await expect(visitor.locator("#DropPassword")).toHaveValue("별빛");
     await visitor.locator("#DropPassword").fill("wrong");
     await visitor.locator("[data-public-unlock] button").click();
     await expect(visitor.locator("#unlock-error")).toBeVisible();

@@ -4,6 +4,7 @@ mod download;
 mod drops;
 mod icons;
 mod pages;
+mod password_queue;
 mod security;
 mod storage;
 mod upload;
@@ -18,9 +19,9 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
+use password_queue::PasswordQueue;
 use sha2::{Digest, Sha256};
 use std::{collections::HashMap, env, net::SocketAddr, path::PathBuf, sync::Arc};
-use tokio::sync::Semaphore;
 
 type Fields = HashMap<String, String>;
 pub type HttpResult<T> = Result<T, HttpError>;
@@ -41,6 +42,11 @@ impl From<StatusCode> for HttpError {
 impl IntoResponse for HttpError {
     fn into_response(self) -> Response {
         match self {
+            Self::Status(StatusCode::TOO_MANY_REQUESTS) => (
+                StatusCode::TOO_MANY_REQUESTS,
+                [(axum::http::header::RETRY_AFTER, "1")],
+            )
+                .into_response(),
             Self::Status(code) => code.into_response(),
             Self::Internal(e) => {
                 let mut response = StatusCode::INTERNAL_SERVER_ERROR.into_response();
@@ -71,28 +77,10 @@ pub struct Config {
     api_key: String,
     upload_limit: Option<usize>,
     forwarded: bool,
-    hash_slots: Arc<Semaphore>,
+    login_passwords: PasswordQueue,
+    file_passwords: PasswordQueue,
 }
 
-impl App {
-    async fn password_work<T: Send + 'static>(
-        &self,
-        job: impl FnOnce() -> T + Send + 'static,
-    ) -> HttpResult<T> {
-        let slot = self
-            .hash_slots
-            .clone()
-            .acquire_owned()
-            .await
-            .map_err(anyhow::Error::from)?;
-        Ok(tokio::task::spawn_blocking(move || {
-            let _slot = slot;
-            job()
-        })
-        .await
-        .map_err(anyhow::Error::from)?)
-    }
-}
 #[tokio::main]
 async fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
@@ -135,7 +123,8 @@ async fn main() -> Result<()> {
         owner_password_hash,
         api_key: env::var("TELEDROP_API_KEY").unwrap_or_default(),
         upload_limit,
-        hash_slots: Arc::new(Semaphore::new(2)),
+        login_passwords: PasswordQueue::new(),
+        file_passwords: PasswordQueue::new(),
         forwarded: config::forwarded_headers_enabled(),
     }));
     let uploads = Router::new()
