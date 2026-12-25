@@ -108,17 +108,14 @@ test("streamed file, SHA-256, range, disposition, and missing blob", async ({ re
     expect(
         (await request.get("/d/" + active.slug + "?inline=true")).headers()["content-disposition"],
     ).toContain("attachment;");
-    const recovery = "/drops/" + created.slug + "?handler=RecoveryState&id=" + row.Id;
     const renamed = await request.post("/drops/" + created.slug + "?handler=Slug", {
         form: { DropId: row.Id, SlugInput: "fixed-url", __RequestVerificationToken: csrf },
         maxRedirects: 0,
     });
     expect(renamed.headers().location).toBe("/drops/fixed-url");
-    expect((await request.get(recovery)).headers()["x-drop-location"]).toBe("/drops/fixed-url");
     await request.post("/drops/fixed-url?handler=Delete", {
         form: { DropId: row.Id, __RequestVerificationToken: csrf },
     });
-    expect((await request.get(recovery)).headers()["x-drop-exists"]).toBe("false");
     expect(await readdir(server.directory)).not.toContain(row.Location);
     const other = db.prepare("SELECT Location FROM Drops WHERE Slug=?").get(active.slug);
     await unlink(join(server.directory, other.Location));
@@ -444,7 +441,7 @@ test("resuming after a URL is reused requires the current strong content tag", a
     expect(cached.headers().etag).toBe(current);
 });
 
-test("a reused slug rejects stale forms and state fragments", async ({ request, server }) => {
+test("a reused slug rejects stale forms", async ({ request, server }) => {
     const a = await upload(request);
     const b = await upload(request);
     const csrf = await loginHttp(request);
@@ -470,11 +467,6 @@ test("a reused slug rejects stale forms and state fragments", async ({ request, 
             const response = await post(handler, { DropId: original.Id, ...fields });
             expect(response.status(), handler).toBe(409);
         }
-        const recovered = await request.get("/drops/" + a.slug + "?handler=RecoveryState&id=" + original.Id);
-        expect(recovered.headers()["x-drop-location"]).toBe("/drops/moved");
-        const forms = await recovered.text();
-        expect(forms).toContain(original.Id);
-        expect(forms).not.toContain(replacement.Id);
         expect((await post("Delete", {})).status()).toBe(400);
         expect(lookup.get(a.slug)).toEqual(replacement);
         expect(lookup.get("moved").Id).toBe(original.Id);

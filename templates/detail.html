@@ -1,5 +1,4 @@
-<section id="drop-detail" class="td-section" data-drop-slug="{{ drop.slug }}"
-         data-recovery-state-url="/drops/{{ drop.slug|urlencode }}?handler=RecoveryState&amp;id={{ drop.id }}">
+<section id="drop-detail" class="td-section" data-drop-slug="{{ drop.slug }}">
     <div class="td-section-body">
         <div class="td-section-header">
             {% include "heading.html" %}
@@ -26,10 +25,6 @@
             </div>
         </div>
         <p data-operation-error="favorite" class="text-sm text-error" role="alert" hidden></p>
-        <div id="favorite-recovery" class="flex gap-2 my-2" hidden>
-            <button type="button" class="btn btn-sm" data-favorite-recheck data-i18n-text="Favorite.Recheck">{{ t("Favorite.Recheck") }}</button>
-            <button type="button" class="btn btn-sm" data-favorite-retry data-i18n-text="Favorite.Retry">{{ t("Favorite.Retry") }}</button>
-        </div>
         <p data-operation-error="access" class="text-sm text-error" role="alert" hidden></p>
         {% include "descriptioneditor.html" %}
         {% include "preview.html" %}

@@ -174,7 +174,7 @@ test("successful edits refresh the list and update sharing in the same response"
     expect(otherReads).toEqual([]);
 });
 
-test("a lost access response and failed verification only retry the read", async ({ page }) => {
+test("a lost access response keeps the draft until manual refresh", async ({ page }) => {
     await detail(page);
     await edit(page, "draft");
     const actions = writes(page);
@@ -182,20 +182,18 @@ test("a lost access response and failed verification only retry the read", async
         await route.fetch();
         await route.abort();
     });
-    await page.route("**/*handler=RecoveryState*", route => route.abort(), { times: 1 });
     await page.click("#access-toggle");
     await page.click("#access-public");
-    await expect(page.locator("[data-operation-error=access]").first()).toHaveAttribute("data-i18n-text", "Operation.CheckFailed");
-    await expect(page.locator("#favorite-button")).toBeDisabled();
-    await page.click("#drop-list-refresh");
-    await expect(page.locator("#drop-access")).toHaveAttribute("data-access-level", "public");
-    await expect(page.locator("#drop-share-state p")).toHaveAttribute("data-i18n-text", "Share.Public");
+    await expect(page.locator("[data-operation-error=access]").first()).toHaveAttribute("data-i18n-text", "Operation.Failed");
     await expect(page.locator("#DescriptionInput")).toHaveValue("draft");
     await expect(page.locator("#favorite-button")).toBeEnabled();
+    await page.reload();
+    await expect(page.locator("#drop-access")).toHaveAttribute("data-access-level", "public");
+    await expect(page.locator("#drop-share-state p")).toHaveAttribute("data-i18n-text", "Share.Public");
     expect(actions).toEqual(["Access"]);
 });
 
-test("overlapping edits reconcile once by ID and keep the user's search", async ({ page }) => {
+test("lost overlapping responses preserve the search without replay or automatic reads", async ({ page }) => {
     await upload(page.request, { name: "other.txt" });
     await detail(page);
     await page.click("#drop-search-toggle");
@@ -225,12 +223,12 @@ test("overlapping edits reconcile once by ID and keep the user's search", async 
     } finally {
         release.resolve();
     }
-    await expect(page.locator(".td-drop-row .td-row-public")).toBeVisible();
-    await expect(page.locator("[data-list-favorite]")).toBeVisible();
+    await expect(page.locator("[data-operation-error=favorite]")).toBeVisible();
+    await expect(page.locator("[data-operation-error=access]").first()).toBeVisible();
     await expect(page.locator("#drop-search-input")).toHaveValue("first");
     await expect(page.locator(".td-drop-row")).toHaveCount(1);
     expect(actions).toEqual(["Favorite", "Access"]);
-    expect(reads).toEqual(["RecoveryState", "DropList"]);
+    expect(reads).toEqual([]);
 });
 
 test.describe("plain forms", () => {

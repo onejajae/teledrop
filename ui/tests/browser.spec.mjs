@@ -37,7 +37,7 @@ test("owner uploads, edits, renames, shares and deletes a file", async ({ page, 
     expect(errors).toEqual([]);
 });
 
-test("lost favorite response reconciles without replacing the media or description draft", async ({
+test("lost favorite response prompts a manual refresh without replacing the media or description draft", async ({
     page,
     request,
 }) => {
@@ -56,10 +56,10 @@ test("lost favorite response reconciles without replacing the media or descripti
         await route.abort();
     });
     await page.locator("#drop-actions-toggle").click();
-    const recovered = page.waitForResponse((res) => res.url().includes("handler=RecoveryState"));
     await page.locator("#favorite-button").click();
-    await recovered;
-    await expect(page.locator("#drop-favorite")).toHaveAttribute("data-favorite-value", "true");
+    await expect(page.locator("[data-operation-error=favorite]")).toHaveAttribute("data-i18n-text", "Operation.Failed");
+    await expect(page.locator("#drop-favorite")).toHaveAttribute("data-favorite-value", "false");
+    await expect(page.locator("[data-list-favorite]")).toBeHidden();
     expect(await page.locator("video").evaluate((node) => node === window.originalVideo)).toBe(true);
     await expect(page.locator("#DescriptionInput")).toHaveValue("unsaved");
 });
@@ -134,7 +134,7 @@ test("plain multipart forms work with JavaScript disabled", async ({ browser, ba
 });
 
 for (const action of ["Delete", "Slug"]) {
-    test(`lost ${action} response follows the original file when its address is reused`, async ({
+    test(`lost ${action} response prompts a refresh without automatic navigation`, async ({
         request, page, baseURL,
     }) => {
         const first = await upload(request, { name: "original.txt" });
@@ -160,9 +160,8 @@ for (const action of ["Delete", "Slug"]) {
         await page.locator(deleting ? "#delete-open" : "#slug-open").click();
         if (!deleting) await page.locator("#SlugInput").fill("renamed-after-retry");
         await page.locator((deleting ? "#delete-dialog" : "#url-dialog") + " button[type=submit]").click();
-        await expect(page).toHaveURL(baseURL + (deleting ? "/?deleted=True" : "/drops/renamed-after-retry"));
-        if (deleting) await expect(page.locator(".td-alert-success")).toBeVisible();
-        else await expect(page.locator("#drop-heading")).toHaveText("original.txt");
+        await expect(page.locator(`[data-operation-error=${action.toLowerCase()}]`)).toHaveAttribute("data-i18n-text", "Operation.Failed");
+        await expect(page).toHaveURL(baseURL + "/drops/" + first.slug);
         expect(writes).toBe(1);
         await page.goto("/drops/" + first.slug);
         await expect(page.locator("#drop-heading")).toHaveText("replacement.txt");
@@ -206,7 +205,7 @@ test("changing language preserves the selected file and translates a failed uplo
 });
 
 for (const action of ["Delete", "Access"]) {
-    test(`stale ${action} follows the original drop without changing its replacement`, async ({
+    test(`stale ${action} reports the conflict without changing its replacement`, async ({
         request, page, baseURL,
     }) => {
         const a = await upload(request, { name: "original.txt" });
@@ -232,7 +231,8 @@ for (const action of ["Delete", "Access"]) {
         const response = page.waitForResponse(r => r.url().includes("handler=" + action));
         await page.locator(action === "Delete" ? "#delete-dialog button[type=submit]" : "#access-public").click();
         expect((await response).status()).toBe(409);
-        await expect(page).toHaveURL(baseURL + "/drops/moved");
+        await expect(page.locator(`[data-operation-error=${action.toLowerCase()}]`).first()).toHaveAttribute("data-i18n-text", "Operation.NotFound");
+        await expect(page).toHaveURL(baseURL + "/drops/" + a.slug);
         await expect(page.locator("#drop-heading")).toHaveText("original.txt");
         await page.goto("/drops/" + a.slug);
         await expect(page.locator("#drop-heading")).toHaveText("replacement.txt");

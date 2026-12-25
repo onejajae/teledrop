@@ -164,21 +164,6 @@ impl Store {
         .await
     }
 
-    pub async fn recovery_state(&self, id: String) -> Result<Option<DropState>> {
-        self.run(move |db| {
-            Ok(db.query_row(
-                "SELECT Id, Slug, IsFavorite, IsPrivate, DropPasswordHash IS NOT NULL FROM Drops WHERE Id=?",
-                [id],
-                |row| Ok(DropState {
-                    id: row.get(0)?,
-                    slug: row.get(1)?,
-                    favorite: row.get(2)?,
-                    level: access_level(row.get(3)?, row.get(4)?),
-                }),
-            ).optional()?)
-        }).await
-    }
-
     pub async fn list(
         &self,
         search: String,
@@ -299,14 +284,6 @@ pub struct Upload {
     pub mime: String,
     pub hash: String,
     pub size: i64,
-}
-
-#[derive(Serialize)]
-pub struct DropState {
-    id: String,
-    pub slug: String,
-    favorite: bool,
-    level: &'static str,
 }
 
 #[derive(Serialize)]

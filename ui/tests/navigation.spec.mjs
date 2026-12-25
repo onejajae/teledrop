@@ -137,7 +137,7 @@ test("a failed visit keeps the previous URL, editor and media, and a session cha
     await expect(page.locator("#drop-list")).toHaveCount(0);
 });
 
-test("after switching files, recovery reads the selected ID and preserves its drafts and preview", async ({
+test("a failed favorite after switching files preserves the draft, preview and selection", async ({
     page, request,
 }) => {
     const first = await upload(request, { name: "first.txt" });
@@ -146,7 +146,6 @@ test("after switching files, recovery reads the selected ID and preserves its dr
     await login(page);
     await openFile(page, first);
     await openFile(page, second);
-    const id = await page.locator("#drop-favorite [name=DropId]").inputValue();
     const video = await page.locator("video").elementHandle();
     await page.click("#drop-actions-toggle");
     await page.click("#metadata-open");
@@ -155,15 +154,10 @@ test("after switching files, recovery reads the selected ID and preserves its dr
         await route.fetch();
         await route.abort();
     });
-    const recovery = page.waitForResponse("**/*?handler=RecoveryState*");
-    const refresh = page.waitForRequest("**/*handler=DropList*");
     await page.click("#drop-actions-toggle");
     await page.click("#favorite-button");
-    const url = new URL((await recovery).url());
-    expect(url.pathname).toBe("/drops/" + second.slug);
-    expect(url.searchParams.get("id")).toBe(id);
-    expect(new URL((await refresh).url()).searchParams.get("currentSlug")).toBe(second.slug);
-    await expect(page.locator("#drop-favorite")).toHaveAttribute("data-favorite-value", "true");
+    await expect(page.locator("[data-operation-error=favorite]")).toBeVisible();
+    await expect(page.locator("#drop-favorite")).toHaveAttribute("data-favorite-value", "false");
     await expect(page.locator("#DescriptionInput")).toHaveValue("draft");
     await expect(row(page, second.slug)).toHaveAttribute("aria-current", "page");
     expect(await video.evaluate(el => el === document.querySelector("video"))).toBe(true);

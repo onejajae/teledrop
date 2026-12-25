@@ -1,10 +1,8 @@
 (() => {
     let detail = document.getElementById("drop-detail");
     const active = new Set();
-    const uncertain = new Set();
     const dialogs = { access: "password-dialog", slug: "url-dialog", delete: "delete-dialog" };
     const navigates = group => group === "slug" || group === "delete";
-    let checking = false;
     let changed = false;
     let desiredFavorite = null;
     let leaving = false;
@@ -30,14 +28,14 @@
     }
 
     function locked(group) {
-        return leaving || uncertain.size > 0 || active.has("delete") || active.has("slug") || active.has(group);
+        return leaving || active.has("delete") || active.has("slug") || active.has(group);
     }
 
     // Keep the dialog editable while another save finishes. Only a new, explicit
     // submit may send a rename or deletion. Never keep a form to submit later.
     function updateControls() {
         if (!detail) return;
-        detail.setAttribute("aria-busy", String(active.size > 0 || checking || leaving));
+        detail.setAttribute("aria-busy", String(active.size > 0 || leaving));
         for (const form of document.querySelectorAll("form[data-drop-action]")) {
             const group = form.dataset.dropAction;
             const busy = locked(group);
@@ -52,8 +50,6 @@
             }
         }
         document.getElementById("access-toggle").disabled = locked("access");
-        document.querySelector("[data-favorite-retry]").disabled = locked("favorite");
-        document.querySelector("[data-favorite-recheck]").disabled = checking || active.size > 0;
     }
 
     document.addEventListener("submit", event => {
@@ -65,66 +61,11 @@
         }
     }, true);
 
-    function finishListUpdate() {
-        document.dispatchEvent(new CustomEvent("drop-change-finished", { detail: { changed } }));
-        changed = false;
-    }
-
     function finishChanges() {
         updateControls();
         if (active.size || leaving) return;
-        if (uncertain.size) checkResult();
-        else finishListUpdate();
-    }
-
-    // A lost response may have committed. Read the original ID once after all
-    // writes finish, even if more than one action needs reconciliation.
-    function checkResult() {
-        if (checking || active.size || !uncertain.size) return;
-        checking = true;
-        for (const group of uncertain) message(group, "Operation.Checking");
-        updateControls();
-        htmx.ajax("GET", detail.dataset.recoveryStateUrl, {
-            source: detail, target: detail, swap: "none",
-        }).catch(() => {}); // The request lifecycle handles both HTTP and network failures.
-    }
-
-    function recovered(ctx, successful) {
-        checking = false;
-        const exists = ctx.response?.headers.get("X-Drop-Exists");
-        const destination = ctx.response?.headers.get("X-Drop-Location");
-        if (!successful || !destination || !["true", "false"].includes(exists)) {
-            for (const group of uncertain) message(group, "Operation.CheckFailed");
-            if (uncertain.has("favorite")) document.getElementById("favorite-recovery").hidden = false;
-            updateControls();
-            finishListUpdate();
-            return;
-        }
-        if (exists === "false" || new URL(destination, document.baseURI).pathname !== location.pathname) {
-            leaving = true;
-            location.assign(destination);
-            return;
-        }
-        // Recovery replaces the menu, not an open password dialog or its draft.
-        const title = document.getElementById("drop-access").dataset.accessLevel === "password"
-            ? "Password.Change" : "Password.Publish";
-        tdI18n.setText(document.getElementById("password-title"), title);
-        tdI18n.setText(document.querySelector("#password-form button[type=submit]"), title);
-        for (const group of uncertain) {
-            if (group === "favorite") {
-                const actual = document.getElementById("drop-favorite").dataset.favoriteValue === "true";
-                showFavorite(actual);
-                const matches = actual === desiredFavorite;
-                message(group, matches ? "" : "Favorite.Uncertain");
-                document.getElementById("favorite-recovery").hidden = matches;
-                if (matches) desiredFavorite = null;
-            } else {
-                message(group, "Operation.Uncertain");
-            }
-        }
-        uncertain.clear();
-        changed = true;
-        finishChanges();
+        document.dispatchEvent(new CustomEvent("drop-change-finished", { detail: { changed } }));
+        changed = false;
     }
 
     document.addEventListener("htmx:before:request", event => {
@@ -136,7 +77,6 @@
         message(group);
         if (group === "favorite") {
             desiredFavorite = form.elements.IsFavorite.value === "true";
-            document.getElementById("favorite-recovery").hidden = true;
             showFavorite(desiredFavorite);
         }
         updateControls();
@@ -157,10 +97,6 @@
         const { ctx } = event.detail;
         const successful = ctx.response?.raw.ok && !ctx.status.startsWith("error");
         if (ctx.response?.headers.get("HX-Redirect")) { leaving = true; return; }
-        if (detail && ctx.sourceElement === detail) {
-            recovered(ctx, successful);
-            return;
-        }
         if (!(ctx.sourceElement instanceof HTMLFormElement)) return;
         const group = ctx.sourceElement.dataset.dropAction;
         if (!group) {
@@ -177,11 +113,14 @@
             if (group === "favorite") desiredFavorite = null;
             document.getElementById(dialogs[group])?.close();
         } else if (outcome !== "invalid") {
-            if (group === "metadata") {
-                message(group, ctx.response?.status === 404 ? "Operation.NotFound" : "Operation.Failed");
-            } else {
-                uncertain.add(group);
+            // The write may have committed. Restore the last confirmed star
+            // and let the owner refresh without losing a draft automatically.
+            if (group === "favorite") {
+                showFavorite(document.getElementById("drop-favorite").dataset.favoriteValue === "true");
+                desiredFavorite = null;
             }
+            const status = ctx.response?.status;
+            message(group, status === 404 || status === 409 ? "Operation.NotFound" : "Operation.Failed");
         }
         finishChanges();
         if (successful && outcome === "changed" && !document.querySelector("dialog:modal")
@@ -226,21 +165,11 @@
     });
 
     document.addEventListener("click", async event => {
-        if (event.target.closest("#drop-list-refresh") && uncertain.size) checkResult();
         if (event.target.closest("#copy-share-link")) {
             const button = document.getElementById("copy-share-link");
             const input = document.getElementById("share-link");
             try { await navigator.clipboard.writeText(input.value); tdI18n.setText(button, "Copy.Done"); }
             catch { input.select(); tdI18n.setText(button, "Copy.Selected"); }
-        }
-        if (event.target.closest("[data-favorite-recheck]")) {
-            uncertain.add("favorite");
-            checkResult();
-        }
-        if (event.target.closest("[data-favorite-retry]") && desiredFavorite !== null) {
-            const form = document.getElementById("drop-favorite");
-            form.elements.IsFavorite.value = String(desiredFavorite);
-            form.requestSubmit();
         }
     });
     document.addEventListener("input", event => {
@@ -252,7 +181,6 @@
     document.addEventListener("htmx:after:swap", event => {
         if (event.detail.ctx.target.id === "drop-pane") {
             detail = document.getElementById("drop-detail");
-            uncertain.clear();
             desiredFavorite = null;
         }
         updateControls();

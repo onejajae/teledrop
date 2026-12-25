@@ -1,4 +1,4 @@
-<div id="drop-access" class="td-menu" data-access-level="{{ drop.level|lower }}" {% if part in ["access","recovery"] %}hx-swap-oob="outerHTML"{% endif %}>
+<div id="drop-access" class="td-menu" data-access-level="{{ drop.level|lower }}" {% if part == "access" %}hx-swap-oob="outerHTML"{% endif %}>
     <span id="access-label" class="sr-only" data-i18n-text="Access.Label">{{ t("Access.Label") }}</span>
     <button id="access-toggle" type="button" class="td-menu-button" data-menu-toggle
             aria-haspopup="menu" aria-expanded="false" aria-controls="access-menu" aria-labelledby="access-label access-current">

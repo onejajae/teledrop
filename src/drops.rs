@@ -8,11 +8,10 @@ use crate::{
 use axum::{
     extract::{DefaultBodyLimit, Extension, FromRequest, Path, Query, Request, State},
     http::{HeaderMap, HeaderValue, StatusCode},
-    response::{IntoResponse, Response},
+    response::Response,
 };
 use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
-use uuid::Uuid;
 use zeroize::Zeroizing;
 
 async fn fragment(
@@ -38,45 +37,10 @@ pub async fn detail(
     if !ctx.owner() {
         return Ok(challenge(&ctx));
     }
-    let handler = q.get("handler").map(String::as_str).unwrap_or("");
-    if handler.eq_ignore_ascii_case("RecoveryState") {
-        let id = q
-            .get("id")
-            .and_then(|id| Uuid::parse_str(id).ok())
-            .filter(|id| !id.is_nil())
-            .ok_or(StatusCode::BAD_REQUEST)?;
-        if let Some(drop) = app
-            .store
-            .recovery_state(id.to_string().to_uppercase())
-            .await?
-        {
-            let mut r = fragment(&app, &ctx, "recovery", "read", json!({"drop":drop})).await?;
-            r.headers_mut()
-                .insert("x-drop-exists", HeaderValue::from_static("true"));
-            r.headers_mut().insert(
-                "x-drop-location",
-                HeaderValue::from_str(&format!("/drops/{}", encode(&drop.slug))).unwrap(),
-            );
-            return Ok(r);
-        }
-        return Ok((
-            StatusCode::NO_CONTENT,
-            [
-                ("x-drop-exists", "false"),
-                ("x-drop-location", "/?deleted=True"),
-            ],
-        )
-            .into_response());
-    }
-    let drop = app.store.lookup(slug).await?.ok_or(StatusCode::NOT_FOUND)?;
-    if q.get("id")
-        .is_some_and(|id| !drop.id.eq_ignore_ascii_case(id))
-    {
-        return Err(StatusCode::CONFLICT.into());
-    }
-    if !handler.is_empty() && ctx.hx {
+    if q.get("handler").is_some() {
         return Err(StatusCode::NOT_FOUND.into());
     }
+    let drop = app.store.lookup(slug).await?.ok_or(StatusCode::NOT_FOUND)?;
     app.render(&ctx, "detail", json!({"drop":drop}), &q).await
 }
 

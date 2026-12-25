@@ -1,4 +1,4 @@
-<div id="drop-share-state" class="space-y-4" {% if part in ["access","recovery"] %}hx-swap-oob="outerHTML"{% endif %}>
+<div id="drop-share-state" class="space-y-4" {% if part == "access" %}hx-swap-oob="outerHTML"{% endif %}>
     {% set message = "Share." ~ drop.level %}
     {% set label = "Share.OwnerLink" if drop.level == "Private" else "Share.Link" %}
     <p class="td-muted text-sm" data-i18n-text="{{ message }}">{{ t(message) }}</p>

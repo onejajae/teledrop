@@ -1,5 +1,5 @@
 <form data-favorite-value="{{ "true" if drop.favorite else "false" }}" id="drop-favorite" class="td-menu-form" method="post"
-      hx-post="/drops/{{ drop.slug|urlencode }}?handler=Favorite" hx-swap="none" data-drop-action="favorite" action="/drops/{{ drop.slug|urlencode }}?handler=Favorite" {% if part in ["favorite","recovery"] %}hx-swap-oob="outerHTML"{% endif %}>
+      hx-post="/drops/{{ drop.slug|urlencode }}?handler=Favorite" hx-swap="none" data-drop-action="favorite" action="/drops/{{ drop.slug|urlencode }}?handler=Favorite" {% if part == "favorite" %}hx-swap-oob="outerHTML"{% endif %}>
     {% include "dropfields.html" %}
     <input type="hidden" name="IsFavorite" value="{{ "false" if drop.favorite else "true" }}" >
     <button id="favorite-button" type="submit" role="menuitem" class="td-favorite">
