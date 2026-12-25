@@ -89,7 +89,7 @@ pub async fn sign_in(
             .await?;
         if valid && username == app.owner_username {
             let mut r = redirect(url);
-            app.sign_in(&mut r, &ctx).await?;
+            app.sign_in(&mut r, &ctx);
             return Ok(r);
         }
         "Login.Invalid"
@@ -142,7 +142,7 @@ pub async fn logout(
     {
         return Err(StatusCode::NOT_FOUND.into());
     }
-    app.sign_out(&ctx).await?;
+    app.sign_out(&ctx);
     let mut r = redirect("/login");
     security::add_cookie(&mut r, &ctx, security::SESSION, "", Some(0));
     Ok(r)

@@ -7,7 +7,7 @@ Private file sharing platform for self-hosted servers.
 
 Upload a file on a personal device and retrieve it on another computer without signing in there. Files uploaded from the web or Shortcuts start **private**. Open the file details to choose an easy-to-type URL and share it with or without a file password. Anyone who can view the file can also read its description.
 
-Owner sign-in uses a browser session cookie. The session lasts 15 minutes from the time the server sends authenticated response headers. Uploads renew it after saving. Downloads and range requests renew it when the transfer starts. Signing out invalidates all cookies for that login and leaves other devices signed in. Downloads already in progress can finish. To resume a private download after expiry, sign in again.
+Owner sign-in uses a browser session cookie. The session lasts 15 minutes from the time the server sends authenticated response headers. Uploads renew it after saving. Downloads and range requests renew it when the transfer starts. Signing out invalidates all cookies for that login and leaves other devices signed in. The server keeps owner sessions in process memory only. Restarting it signs out all devices. Downloads already in progress can finish after the session expires. To resume a private download after expiry, sign in again.
 
 ## Upgrading from Python
 

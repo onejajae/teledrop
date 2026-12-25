@@ -651,7 +651,30 @@ test("owner pane requests return only their content and recheck authorization", 
     } finally { await guest.dispose(); }
 });
 
-test("logout revokes all copies of one login across restart and leaves other devices signed in", async ({
+test("owner login, session checks and logout work while SQLite is locked", async ({ request, server }) => {
+    const db = new DatabaseSync(join(server.directory, "database.db"));
+    try {
+        expect(db.prepare("SELECT name FROM sqlite_master WHERE name='OwnerSessions'").get()).toBeUndefined();
+        db.exec("BEGIN EXCLUSIVE");
+        const login = await request.post("/login", {
+            form: { ...credentials, __RequestVerificationToken: await token(request) },
+            maxRedirects: 0,
+        });
+        expect(login.status()).toBe(302);
+        const check = await request.head("/upload", { maxRedirects: 0 });
+        expect(check.status()).toBe(204);
+        const logout = await request.post("/?handler=Logout", {
+            form: { __RequestVerificationToken: check.headers()["x-csrf-token"] },
+            maxRedirects: 0,
+        });
+        expect(logout.status()).toBe(302);
+        expect((await request.head("/upload", { maxRedirects: 0 })).status()).toBe(302);
+    } finally {
+        db.close();
+    }
+});
+
+test("logout revokes one login and restarting the process revokes every owner login", async ({
     directory, playwright,
 }) => {
     let server = await startServer(directory);
@@ -677,10 +700,11 @@ test("logout revokes all copies of one login across restart and leaves other dev
         });
         expect(logout.status()).toBe(302);
         for (const value of [original, renewed]) expect(await status(value)).toBe(302);
+        expect(await status(independent)).toBe(200);
         await server.stop();
         server = await startServer(directory);
         expect(await status(renewed)).toBe(302);
-        expect(await status(independent)).toBe(200);
+        expect(await status(independent)).toBe(302);
     } finally {
         await owner.dispose();
         await other.dispose();
@@ -711,10 +735,6 @@ for (const action of ["wait", "logout", "login"]) {
             req.write(Buffer.alloc(256 * 1024, 97));
             await expect.poll(async () => (await readdir(server.directory)).length).toBe(baseline.length + 1);
             if (action === "wait") {
-                // Exercise the retention update used by an upload outliving its initial deadline.
-                const db = new DatabaseSync(join(server.directory, "database.db"));
-                try { db.exec("UPDATE OwnerSessions SET PurgeAfter=0"); }
-                finally { db.close(); }
                 await new Promise(resolve => setTimeout(resolve, 1100));
             } else if (action === "logout") {
                 await request.post("/?handler=Logout", { form: { __RequestVerificationToken: csrf } });

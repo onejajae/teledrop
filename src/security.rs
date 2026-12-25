@@ -1,20 +1,20 @@
-use crate::{App, HttpError};
+use crate::App;
 use argon2::{Algorithm, Argon2, Params, PasswordHash, PasswordHasher, PasswordVerifier, Version};
 use axum::{
     extract::{ConnectInfo, OriginalUri, Request, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::Next,
-    response::{IntoResponse, Response},
+    response::Response,
 };
 use chrono::Utc;
 use hmac::{Hmac, KeyInit, Mac};
 use rand::{TryRng, rngs::SysRng};
-use rusqlite::OptionalExtension;
 use sha2::{Digest, Sha256};
 use std::{
+    collections::HashMap,
     io::{self, BufRead, IsTerminal},
     net::{IpAddr, SocketAddr},
-    sync::Arc,
+    sync::{Arc, Mutex},
 };
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
@@ -121,12 +121,15 @@ pub fn hash_command(args: &[String]) -> anyhow::Result<i32> {
     Ok(0)
 }
 
-pub fn random() -> String {
+fn random_bytes() -> [u8; 32] {
     let mut bytes = [0; 32];
     SysRng
         .try_fill_bytes(&mut bytes)
         .expect("OS randomness unavailable");
-    hex::encode(bytes)
+    bytes
+}
+pub fn random() -> String {
+    hex::encode(random_bytes())
 }
 pub fn equal(a: &str, b: &str) -> bool {
     Sha256::digest(a.as_bytes())
@@ -200,107 +203,83 @@ fn issued(
         .ok()?;
     Some(t)
 }
-impl App {
-    fn session_cookie(&self, res: &mut Response, ctx: &Client, id: &str, now: i64) {
-        let signed = ticket(
-            &self.key,
-            SESSION,
-            &format!("{}:{id}", self.owner_binding),
-            now,
+
+struct Login {
+    browser: String,
+    expires_at: i64,
+}
+
+pub struct OwnerSessions {
+    key: [u8; 32],
+    active: Mutex<HashMap<Arc<str>, Login>>,
+}
+
+impl OwnerSessions {
+    pub fn new() -> Self {
+        Self {
+            key: random_bytes(),
+            active: Mutex::default(),
+        }
+    }
+
+    fn cookie(&self, id: &str, now: i64) -> String {
+        let signed = ticket(&self.key, SESSION, id, now);
+        format!("{signed}.{id}")
+    }
+
+    fn start(&self, browser: &str, now: i64) -> String {
+        let id: Arc<str> = random().into();
+        let value = self.cookie(&id, now);
+        let mut active = self.active.lock().unwrap();
+        // An admitted request holds a clone of its ID. Keep it through a long
+        // upload, unless this browser has just replaced that login.
+        active.retain(|id, login| {
+            login.browser != browser && (login.expires_at > now || Arc::strong_count(id) > 1)
+        });
+        active.insert(
+            id,
+            Login {
+                browser: browser.to_owned(),
+                expires_at: now + OWNER_IDLE_SECONDS,
+            },
         );
-        add_cookie(res, ctx, SESSION, &format!("{signed}.{id}"), None);
+        value
     }
 
-    pub async fn sign_in(&self, res: &mut Response, ctx: &Client) -> anyhow::Result<()> {
-        let browser = hex::encode(Sha256::digest(ctx.browser_csrf.as_bytes()));
-        let id = random();
-        let session = id.clone();
-        self.store
-            .run(move |db| {
-                // A new login in this browser supersedes any pending renewal from another tab.
-                db.execute(
-                    "INSERT INTO OwnerSessions(Id,Browser,PurgeAfter) VALUES(?1,?2,unixepoch()+?3)
-                     ON CONFLICT(Browser) DO UPDATE SET Id=excluded.Id, PurgeAfter=excluded.PurgeAfter",
-                    rusqlite::params![session, browser, 2 * OWNER_IDLE_SECONDS],
-                )?;
-                Ok(())
-            })
-            .await?;
-        self.session_cookie(res, ctx, &id, Utc::now().timestamp());
-        Ok(())
+    fn authenticate(&self, value: &str, now: i64) -> Option<Arc<str>> {
+        let (signed, id) = value.rsplit_once('.')?;
+        issued(&self.key, SESSION, id, signed, OWNER_IDLE_SECONDS, now)?;
+        let active = self.active.lock().unwrap();
+        let (id, _) = active.get_key_value(id)?;
+        Some(Arc::clone(id))
     }
 
-    async fn authenticate(&self, value: &str, now: i64) -> anyhow::Result<Option<String>> {
-        let Some((signed, id)) = value.rsplit_once('.') else {
-            return Ok(None);
-        };
-        let binding = format!("{}:{id}", self.owner_binding);
-        if issued(
-            &self.key,
-            SESSION,
-            &binding,
-            signed,
-            OWNER_IDLE_SECONDS,
-            now,
-        )
-        .is_none()
-        {
-            return Ok(None);
+    fn renew(&self, id: &str, now: i64) -> Option<String> {
+        // Only an active login may renew. Logout and replacement remove the ID.
+        let mut active = self.active.lock().unwrap();
+        let login = active.get_mut(id)?;
+        login.expires_at = login.expires_at.max(now + OWNER_IDLE_SECONDS);
+        drop(active);
+        Some(self.cookie(id, now))
+    }
+
+    fn revoke(&self, id: &str) {
+        self.active.lock().unwrap().remove(id);
+    }
+}
+
+impl App {
+    pub fn sign_in(&self, res: &mut Response, ctx: &Client) {
+        let value = self
+            .sessions
+            .start(&ctx.browser_csrf, Utc::now().timestamp());
+        add_cookie(res, ctx, SESSION, &value, None);
+    }
+
+    pub fn sign_out(&self, ctx: &Client) {
+        if let Some(id) = &ctx.session_id {
+            self.sessions.revoke(id);
         }
-        let id = id.to_owned();
-        self.store
-            .run(move |db| {
-                let active: bool = db.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM OwnerSessions WHERE Id=?)",
-                    [&id],
-                    |row| row.get(0),
-                )?;
-                Ok(active.then_some(id))
-            })
-            .await
-    }
-
-    async fn renew(&self, res: &mut Response, ctx: &Client, id: &str) -> anyhow::Result<()> {
-        let session = id.to_owned();
-        let active = self
-            .store
-            .run(move |db| {
-                // The signed timestamp enforces the idle limit. Extend retention
-                // only when needed so ordinary Range reads don't write to SQLite.
-                let purge_after: Option<i64> = db
-                    .query_row(
-                        "SELECT PurgeAfter FROM OwnerSessions WHERE Id=?",
-                        [&session],
-                        |row| row.get(0),
-                    )
-                    .optional()?;
-                let Some(deadline) = purge_after else {
-                    return Ok(false);
-                };
-                if deadline > Utc::now().timestamp() + OWNER_IDLE_SECONDS {
-                    return Ok(true);
-                }
-                // Never recreate a session deleted during a long upload.
-                Ok(db.execute(
-                    "UPDATE OwnerSessions SET PurgeAfter=unixepoch()+?1 WHERE Id=?2",
-                    rusqlite::params![2 * OWNER_IDLE_SECONDS, session],
-                )? == 1)
-            })
-            .await?;
-        if active {
-            self.session_cookie(res, ctx, id, Utc::now().timestamp());
-        }
-        Ok(())
-    }
-
-    pub async fn sign_out(&self, ctx: &Client) -> anyhow::Result<()> {
-        let id = ctx.session_id.clone();
-        self.store
-            .run(move |db| {
-                db.execute("DELETE FROM OwnerSessions WHERE Id=?", [id])?;
-                Ok(())
-            })
-            .await
     }
 
     pub fn grant(&self, res: &mut Response, ctx: &Client, slug: &str, hash: &str) {
@@ -333,7 +312,7 @@ impl App {
 #[derive(Clone)]
 pub struct Client {
     pub browser_csrf: String,
-    session_id: Option<String>,
+    session_id: Option<Arc<str>>,
     pub csrf: String,
     pub lang: String,
     pub nonce: String,
@@ -406,14 +385,7 @@ pub async fn middleware(State(app): State<App>, mut request: Request, next: Next
     } else {
         cookie(headers, SESSION)
     };
-    let authentication = match session {
-        Some(value) => app.authenticate(value, requested_at).await,
-        None => Ok(None),
-    };
-    let (session_id, auth_error) = match authentication {
-        Ok(id) => (id, None),
-        Err(err) => (None, Some(err)),
-    };
+    let session_id = session.and_then(|value| app.sessions.authenticate(value, requested_at));
     let owner = session_id.is_some();
     let seed =
         cookie(headers, CSRF).filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()));
@@ -480,9 +452,7 @@ pub async fn middleware(State(app): State<App>, mut request: Request, next: Next
     let path = request.uri().path();
     let owner_route = matches!(path, "/" | "/upload") || path.starts_with("/drops/");
     let web_page = path != "/api/upload";
-    let mut response = if let Some(err) = auth_error {
-        HttpError::Internal(err).into_response()
-    } else if owner_route && !ctx.owner() {
+    let mut response = if owner_route && !ctx.owner() {
         if path == "/upload" && request.method() == axum::http::Method::POST {
             crate::upload::discard_in_flight(request);
         }
@@ -530,9 +500,9 @@ pub async fn middleware(State(app): State<App>, mut request: Request, next: Next
     // Requests are authorized at admission. Only renew when the response is ready.
     if let Some(id) = &ctx.session_id
         && !session_cookie_set(response.headers())
-        && let Err(err) = app.renew(&mut response, &ctx, id).await
+        && let Some(value) = app.sessions.renew(id, Utc::now().timestamp())
     {
-        eprintln!("session renewal failed id={}: {err:#}", ctx.request_id);
+        add_cookie(&mut response, &ctx, SESSION, &value, None);
     }
     if fresh {
         add_cookie(&mut response, &ctx, CSRF, &seed, None);
@@ -611,28 +581,41 @@ mod tests {
     }
 
     #[test]
-    fn owner_activity_renews_for_fifteen_minutes_but_unlocks_keep_their_own_deadline() {
+    fn renewal_does_not_extend_older_copies_or_restore_a_revoked_session() {
+        let sessions = OwnerSessions::new();
+        let start = 1_700_000_000;
+        let cookie = sessions.start("browser", start);
+        let id = sessions.authenticate(&cookie, start + 899).unwrap();
+        let renewed = sessions.renew(&id, start + 899).unwrap();
+        assert!(sessions.authenticate(&cookie, start + 900).is_none());
+        assert!(sessions.authenticate(&renewed, start + 1798).is_some());
+        assert!(sessions.authenticate(&renewed, start + 1799).is_none());
+        sessions.revoke(&id);
+        assert!(sessions.renew(&id, start + 1800).is_none());
+    }
+
+    #[test]
+    fn cleanup_keeps_an_admitted_upload_until_completion_unless_replaced() {
+        let sessions = OwnerSessions::new();
+        let first = sessions.start("upload", 0);
+        let upload = sessions.authenticate(&first, 1).unwrap();
+        sessions.start("idle", 2);
+        sessions.start("another device", 950);
+        assert_eq!(sessions.active.lock().unwrap().len(), 2);
+        assert!(sessions.authenticate(&first, 950).is_none());
+        let renewed = sessions.renew(&upload, 951).unwrap();
+        assert!(sessions.authenticate(&renewed, 952).is_some());
+
+        let replacement = sessions.start("upload", 953);
+        assert!(sessions.renew(&upload, 954).is_none());
+        assert!(sessions.authenticate(&renewed, 954).is_none());
+        assert!(sessions.authenticate(&replacement, 954).is_some());
+    }
+
+    #[test]
+    fn file_unlocks_keep_their_own_deadline() {
         let key = [1; 32];
         let start = 1_700_000_000;
-        let owner = ticket(&key, SESSION, "owner", start);
-        let valid = |value: &str, elapsed| {
-            issued(
-                &key,
-                SESSION,
-                "owner",
-                value,
-                OWNER_IDLE_SECONDS,
-                start + elapsed,
-            )
-            .is_some()
-        };
-        assert!(valid(&owner, 899));
-        assert!(!valid(&owner, 900));
-        let renewed = ticket(&key, SESSION, "owner", start + 899);
-        assert!(valid(&renewed, 900));
-        assert!(valid(&renewed, 1798));
-        assert!(!valid(&renewed, 1799));
-
         let grant = ticket(&key, "unlock", "file", start);
         let unlocked = |elapsed| {
             issued(

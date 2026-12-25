@@ -15,10 +15,3 @@ CREATE TABLE IF NOT EXISTS Drops (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS IX_Drops_Slug ON Drops(Slug);
 CREATE TABLE IF NOT EXISTS TeledropKeys (Id INTEGER PRIMARY KEY CHECK (Id=1), Secret BLOB NOT NULL);
-CREATE TABLE IF NOT EXISTS OwnerSessions (
-    Id TEXT PRIMARY KEY NOT NULL,
-    Browser TEXT UNIQUE NOT NULL,
-    PurgeAfter INTEGER NOT NULL
-);
--- At startup no uploads are in progress. A running upload can outlive its cookie.
-DELETE FROM OwnerSessions WHERE PurgeAfter <= unixepoch();
