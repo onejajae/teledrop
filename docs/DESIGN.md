@@ -66,7 +66,7 @@ SQLite `Drops`에 파일 ID, Slug, 메모, 공개 범위, 비밀번호 해시, �
 
 [인증 처리](../src/security.rs)는 SQLite `TeledropKeys`에 보관한 무작위 키와 소유자 비밀번호 해시의 지문으로 세션 서명을 검증한다. `WEB_USERNAME`은 대소문자를 구분한다. `WEB_PASSWORD`의 해시를 바꾸면 기존 세션은 무효가 된다. 웹 폼의 CSRF 토큰은 브라우저별 쿠키와 로그인 상태에 묶는다. 로그아웃은 `POST /?handler=Logout`으로 세션 쿠키를 지운다.
 
-비밀번호 검증에는 정적 링크한 네이티브 `libargon2`를 쓰고 저장된 해시의 매개변수를 따른다. `hash-password`와 새 파일 비밀번호는 RustCrypto로 Argon2id 해시(`m=65536,t=3,p=1`)를 만든다.
+비밀번호 해시 생성과 검증은 RustCrypto의 Argon2id를 사용한다. `hash-password`와 새 파일 비밀번호에는 `m=65536,t=3,p=1`을 사용하고 검증할 때는 저장된 해시의 매개변수를 따른다.
 
 ## 화면과 부분 갱신
 

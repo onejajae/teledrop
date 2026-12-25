@@ -1,6 +1,6 @@
 # 개발과 테스트
 
-저장소 루트에서 실행한다. Rust 버전은 `rust-toolchain.toml`에 고정되어 있다. SQLite와 네이티브 libargon2를 빌드하려면 C 컴파일러가 필요하다. 브라우저 자산과 테스트에는 Node.js 24와 npm을 쓴다.
+저장소 루트에서 실행한다. Rust 버전은 `rust-toolchain.toml`에 고정되어 있다. SQLite를 빌드하려면 C 컴파일러가 필요하다. 브라우저 자산과 테스트에는 Node.js 24와 npm을 쓴다.
 
 ```sh
 npm --prefix ui ci

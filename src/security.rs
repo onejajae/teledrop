@@ -1,5 +1,5 @@
 use crate::App;
-use argon2::{Algorithm, Argon2, Params, PasswordHash, PasswordHasher, Version};
+use argon2::{Algorithm, Argon2, Params, PasswordHash, PasswordHasher, PasswordVerifier, Version};
 use axum::{
     extract::{ConnectInfo, OriginalUri, Request, State},
     http::{HeaderMap, HeaderValue, header},
@@ -11,7 +11,6 @@ use hmac::{Hmac, KeyInit, Mac};
 use rand::{TryRng, rngs::SysRng};
 use sha2::{Digest, Sha256};
 use std::{
-    ffi::CString,
     io::{self, BufRead, IsTerminal},
     net::{IpAddr, SocketAddr},
     sync::Arc,
@@ -36,25 +35,10 @@ pub fn verify(encoded: &str, password: &str) -> bool {
     let Ok(parsed) = PasswordHash::new(encoded) else {
         return false;
     };
-    if parsed.algorithm.as_str() != "argon2id"
-        || parsed.salt.is_none()
-        || parsed.hash.is_none()
-        || parsed
-            .version
-            .is_some_and(|v| Version::try_from(v).is_err())
-        || Params::try_from(&parsed).is_err()
-    {
-        return false;
-    }
-    let Ok(phc) = CString::new(encoded) else {
-        return false;
-    };
-    // SAFETY: libargon2 reads the NUL-terminated PHC string and exactly password.len()
-    // bytes synchronously. Both buffers live through the call, including embedded NULs in passwords.
-    let result = unsafe {
-        argon2_sys::argon2id_verify(phc.as_ptr(), password.as_ptr().cast(), password.len())
-    };
-    result == argon2_sys::ARGON2_OK
+    parsed.algorithm.as_str() == "argon2id"
+        && Argon2::default()
+            .verify_password(password.as_bytes(), &parsed)
+            .is_ok()
 }
 fn read_hidden(prompt: &str) -> io::Result<Zeroizing<String>> {
     use crossterm::{
@@ -597,7 +581,7 @@ mod tests {
     }
 
     #[test]
-    fn native_verifier_accepts_four_lane_hashes_and_uses_the_full_password() {
+    fn verifier_accepts_four_lane_hashes_and_uses_the_full_password() {
         // Independent Node.js Argon2id fixture, including whitespace and a NUL byte.
         let encoded = "$argon2id$v=19$m=65536,t=3,p=4$dGVsZWRyb3AtZml4dHVyZQ$GaMSMwP7fe7EMqRedyCmx/3ZaiCu7Fl0bCxZGXl9vHI";
         assert!(verify(encoded, " 앞\0한글 🔑 "));
@@ -606,7 +590,7 @@ mod tests {
     }
 
     #[test]
-    fn native_verifier_rejects_invalid_or_unsupported_phc_strings() {
+    fn verifier_rejects_invalid_or_unsupported_phc_strings() {
         let encoded = "$argon2id$v=19$m=65536,t=3,p=4$dGVsZWRyb3AtZml4dHVyZQ$y8skk5o36Qx9brxsai6nRt4fx1r3cmSbvMz8UjZNnGw";
         for input in [
             format!("{encoded}\0trailing"),
