@@ -734,6 +734,96 @@ test("owner pane requests return only their content and recheck authorization", 
     } finally { await guest.dispose(); }
 });
 
+test("logout revokes all copies of one login across restart and leaves other devices signed in", async ({
+    directory, playwright,
+}) => {
+    let server = await startServer(directory);
+    const client = () => playwright.request.newContext({ baseURL: server.url });
+    const owner = await client();
+    const other = await client();
+    const cookie = async request => (await request.storageState()).cookies.find(c => c.name === "teledrop.owner").value;
+    const status = async value => (await fetch(server.url + "/", {
+        headers: { Cookie: "teledrop.owner=" + value }, redirect: "manual",
+    })).status;
+    try {
+        const csrf = await loginHttp(owner);
+        const original = await cookie(owner);
+        await loginHttp(other);
+        const independent = await cookie(other);
+        expect(await status(original)).toBe(200);
+        await new Promise(resolve => setTimeout(resolve, 1010));
+        await owner.head("/upload");
+        const renewed = await cookie(owner);
+        expect(renewed).not.toBe(original);
+        const logout = await owner.post("/?handler=Logout", {
+            form: { __RequestVerificationToken: csrf }, maxRedirects: 0,
+        });
+        expect(logout.status()).toBe(302);
+        for (const value of [original, renewed]) expect(await status(value)).toBe(302);
+        await server.stop();
+        server = await startServer(directory);
+        expect(await status(renewed)).toBe(302);
+        expect(await status(independent)).toBe(200);
+    } finally {
+        await owner.dispose();
+        await other.dispose();
+        await server.stop();
+    }
+});
+
+for (const action of ["wait", "logout", "login"]) {
+    test(`a streaming upload renews at completion only for the original active login (${action})`, async ({
+        context, server,
+    }) => {
+        const request = context.request;
+        const csrf = await loginHttp(request);
+        const cookies = (await request.storageState()).cookies.map(c => c.name + "=" + c.value).join("; ");
+        const baseline = await readdir(server.directory);
+        const result = Promise.withResolvers();
+        const req = httpRequest(server.url + "/upload", {
+            method: "POST",
+            headers: { Cookie: cookies, "Content-Type": "multipart/form-data; boundary=stream" },
+        }, res => {
+            res.resume();
+            result.resolve(res);
+        });
+        req.on("error", result.reject);
+        try {
+            req.write('--stream\r\nContent-Disposition: form-data; name="__RequestVerificationToken"\r\n\r\n' + csrf);
+            req.write('\r\n--stream\r\nContent-Disposition: form-data; name="File"; filename="stream.bin"\r\n\r\n');
+            req.write(Buffer.alloc(256 * 1024, 97));
+            await expect.poll(async () => (await readdir(server.directory)).length).toBe(baseline.length + 1);
+            if (action === "wait") {
+                // Exercise the retention update used by an upload outliving its initial deadline.
+                const db = new DatabaseSync(join(server.directory, "database.db"));
+                try { db.exec("UPDATE OwnerSessions SET PurgeAfter=0"); }
+                finally { db.close(); }
+                await new Promise(resolve => setTimeout(resolve, 1100));
+            } else if (action === "logout") {
+                await request.post("/?handler=Logout", { form: { __RequestVerificationToken: csrf } });
+            } else {
+                // Another tab signs in after expiry without an explicit logout.
+                await context.clearCookies({ name: "teledrop.owner" });
+                await loginHttp(request);
+            }
+            const finished = Math.floor(Date.now() / 1000);
+            req.end("\r\n--stream--\r\n");
+            const response = await result.promise;
+            expect(response.statusCode).toBe(302);
+            const owner = response.headers["set-cookie"]?.find(cookie => cookie.startsWith("teledrop.owner="));
+            if (action === "wait") {
+                expect(Number(owner.match(/^teledrop\.owner=(\d+)\./)[1])).toBeGreaterThanOrEqual(finished);
+            } else {
+                expect(owner).toBeUndefined();
+            }
+            const detail = await request.get(response.headers.location, { maxRedirects: 0 });
+            expect(detail.status()).toBe(action === "logout" ? 302 : 200);
+            const replay = await fetch(server.url + "/", { headers: { Cookie: cookies }, redirect: "manual" });
+            expect(replay.status).toBe(action === "wait" ? 200 : 302);
+        } finally { req.destroy(); }
+    });
+}
+
 test("web errors have localized content and owner mutations reject browser-only CSRF tokens", async ({ request }) => {
     const guest = await token(request);
     await loginHttp(request);

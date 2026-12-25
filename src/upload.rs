@@ -38,7 +38,7 @@ pub async fn web(
     Extension(ctx): Extension<Client>,
     request: Request,
 ) -> HttpResult<Response> {
-    if !ctx.owner {
+    if !ctx.owner() {
         return Ok(challenge(&ctx));
     }
     receive(app, ctx, request, true).await

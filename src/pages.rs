@@ -60,7 +60,7 @@ pub async fn login(
     Query(q): Query<Fields>,
 ) -> HttpResult<Response> {
     let url = local_url(q.get("ReturnUrl"));
-    if ctx.owner {
+    if ctx.owner() {
         return Ok(redirect(url));
     }
     app.render(&ctx, "login", json!({"return_url":url}), &q)
@@ -75,7 +75,7 @@ pub async fn sign_in(
     csrf(&ctx.browser_csrf, &f)?;
     let return_url = f.remove("ReturnUrl");
     let url = local_url(return_url.as_ref().or(q.get("ReturnUrl")));
-    if ctx.owner {
+    if ctx.owner() {
         return Ok(redirect(url));
     }
     let username = f.remove("Username").unwrap_or_default();
@@ -89,7 +89,7 @@ pub async fn sign_in(
             .await?;
         if valid && username == app.owner_username {
             let mut r = redirect(url);
-            app.session(&mut r, &ctx);
+            app.sign_in(&mut r, &ctx).await?;
             return Ok(r);
         }
         "Login.Invalid"
@@ -107,7 +107,7 @@ pub async fn home(
     Extension(ctx): Extension<Client>,
     Query(q): Query<Fields>,
 ) -> HttpResult<Response> {
-    if !ctx.owner {
+    if !ctx.owner() {
         return Ok(challenge(&ctx));
     }
     let part = if q
@@ -127,11 +127,12 @@ pub async fn home(
     .await
 }
 pub async fn logout(
+    State(app): State<App>,
     Extension(ctx): Extension<Client>,
     Query(q): Query<Fields>,
     Posted(f): Posted,
 ) -> HttpResult<Response> {
-    if !ctx.owner {
+    if !ctx.owner() {
         return Ok(challenge(&ctx));
     }
     csrf(&ctx.csrf, &f)?;
@@ -141,6 +142,7 @@ pub async fn logout(
     {
         return Err(StatusCode::NOT_FOUND.into());
     }
+    app.sign_out(&ctx).await?;
     let mut r = redirect("/login");
     security::add_cookie(&mut r, &ctx, security::SESSION, "", Some(0));
     Ok(r)
@@ -164,7 +166,7 @@ pub async fn language(
     Ok(r)
 }
 pub async fn upload_page(Extension(ctx): Extension<Client>) -> Response {
-    if ctx.owner {
+    if ctx.owner() {
         redirect("/")
     } else {
         challenge(&ctx)

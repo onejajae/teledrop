@@ -196,7 +196,7 @@ impl App {
             "title": title,
             "title_key": key,
             "lang": ctx.lang,
-            "owner": ctx.owner,
+            "owner": ctx.owner(),
             "csrf": ctx.csrf,
             "browser_csrf": ctx.browser_csrf,
             "origin": ctx.origin,
@@ -210,7 +210,7 @@ impl App {
             "slug_error": "",
             "part": ""
         });
-        if ctx.owner && (page == "list" || full && !matches!(page, "login" | "error")) {
+        if ctx.owner() && (page == "list" || full && !matches!(page, "login" | "error")) {
             let search = query.get("search").map_or("", |s| s.trim());
             let (sort, sort_key) = match query.get("sort").map(String::as_str) {
                 Some("name") => ("name", "Sort.Name"),

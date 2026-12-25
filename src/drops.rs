@@ -35,7 +35,7 @@ pub async fn detail(
     Path(slug): Path<String>,
     Query(q): Query<Fields>,
 ) -> HttpResult<Response> {
-    if !ctx.owner {
+    if !ctx.owner() {
         return Ok(challenge(&ctx));
     }
     let handler = q.get("handler").map(String::as_str).unwrap_or("");
@@ -151,7 +151,7 @@ pub async fn change(
     Query(q): Query<Fields>,
     mut request: Request,
 ) -> HttpResult<Response> {
-    if !ctx.owner {
+    if !ctx.owner() {
         return Ok(challenge(&ctx));
     }
     let part = q
@@ -270,13 +270,13 @@ async fn access(
     unlock: bool,
 ) -> HttpResult<Access> {
     let Some(drop) = app.store.lookup(slug.into()).await? else {
-        return Ok(if ctx.owner {
+        return Ok(if ctx.owner() {
             Access::Missing
         } else {
             Access::Login
         });
     };
-    if ctx.owner {
+    if ctx.owner() {
         return Ok(Access::Allowed(Box::new(drop)));
     }
     Ok(match drop.access {

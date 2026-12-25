@@ -1,14 +1,15 @@
-use crate::App;
+use crate::{App, HttpError};
 use argon2::{Algorithm, Argon2, Params, PasswordHash, PasswordHasher, PasswordVerifier, Version};
 use axum::{
     extract::{ConnectInfo, OriginalUri, Request, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::Next,
-    response::Response,
+    response::{IntoResponse, Response},
 };
 use chrono::Utc;
 use hmac::{Hmac, KeyInit, Mac};
 use rand::{TryRng, rngs::SysRng};
+use rusqlite::OptionalExtension;
 use sha2::{Digest, Sha256};
 use std::{
     io::{self, BufRead, IsTerminal},
@@ -200,15 +201,108 @@ fn issued(
     Some(t)
 }
 impl App {
-    pub fn session(&self, res: &mut Response, ctx: &Client) {
-        add_cookie(
-            res,
-            ctx,
+    fn session_cookie(&self, res: &mut Response, ctx: &Client, id: &str, now: i64) {
+        let signed = ticket(
+            &self.key,
             SESSION,
-            &ticket(&self.key, SESSION, &self.owner_binding, ctx.requested_at),
-            None,
+            &format!("{}:{id}", self.owner_binding),
+            now,
         );
+        add_cookie(res, ctx, SESSION, &format!("{signed}.{id}"), None);
     }
+
+    pub async fn sign_in(&self, res: &mut Response, ctx: &Client) -> anyhow::Result<()> {
+        let browser = hex::encode(Sha256::digest(ctx.browser_csrf.as_bytes()));
+        let id = random();
+        let session = id.clone();
+        self.store
+            .run(move |db| {
+                // A new login in this browser supersedes any pending renewal from another tab.
+                db.execute(
+                    "INSERT INTO OwnerSessions(Id,Browser,PurgeAfter) VALUES(?1,?2,unixepoch()+?3)
+                     ON CONFLICT(Browser) DO UPDATE SET Id=excluded.Id, PurgeAfter=excluded.PurgeAfter",
+                    rusqlite::params![session, browser, 2 * OWNER_IDLE_SECONDS],
+                )?;
+                Ok(())
+            })
+            .await?;
+        self.session_cookie(res, ctx, &id, Utc::now().timestamp());
+        Ok(())
+    }
+
+    async fn authenticate(&self, value: &str, now: i64) -> anyhow::Result<Option<String>> {
+        let Some((signed, id)) = value.rsplit_once('.') else {
+            return Ok(None);
+        };
+        let binding = format!("{}:{id}", self.owner_binding);
+        if issued(
+            &self.key,
+            SESSION,
+            &binding,
+            signed,
+            OWNER_IDLE_SECONDS,
+            now,
+        )
+        .is_none()
+        {
+            return Ok(None);
+        }
+        let id = id.to_owned();
+        self.store
+            .run(move |db| {
+                let active: bool = db.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM OwnerSessions WHERE Id=?)",
+                    [&id],
+                    |row| row.get(0),
+                )?;
+                Ok(active.then_some(id))
+            })
+            .await
+    }
+
+    async fn renew(&self, res: &mut Response, ctx: &Client, id: &str) -> anyhow::Result<()> {
+        let session = id.to_owned();
+        let active = self
+            .store
+            .run(move |db| {
+                // The signed timestamp enforces the idle limit. Extend retention
+                // only when needed so ordinary Range reads don't write to SQLite.
+                let purge_after: Option<i64> = db
+                    .query_row(
+                        "SELECT PurgeAfter FROM OwnerSessions WHERE Id=?",
+                        [&session],
+                        |row| row.get(0),
+                    )
+                    .optional()?;
+                let Some(deadline) = purge_after else {
+                    return Ok(false);
+                };
+                if deadline > Utc::now().timestamp() + OWNER_IDLE_SECONDS {
+                    return Ok(true);
+                }
+                // Never recreate a session deleted during a long upload.
+                Ok(db.execute(
+                    "UPDATE OwnerSessions SET PurgeAfter=unixepoch()+?1 WHERE Id=?2",
+                    rusqlite::params![2 * OWNER_IDLE_SECONDS, session],
+                )? == 1)
+            })
+            .await?;
+        if active {
+            self.session_cookie(res, ctx, id, Utc::now().timestamp());
+        }
+        Ok(())
+    }
+
+    pub async fn sign_out(&self, ctx: &Client) -> anyhow::Result<()> {
+        let id = ctx.session_id.clone();
+        self.store
+            .run(move |db| {
+                db.execute("DELETE FROM OwnerSessions WHERE Id=?", [id])?;
+                Ok(())
+            })
+            .await
+    }
+
     pub fn grant(&self, res: &mut Response, ctx: &Client, slug: &str, hash: &str) {
         let name = format!("teledrop.unlock.{slug}");
         add_cookie(
@@ -238,9 +332,8 @@ impl App {
 
 #[derive(Clone)]
 pub struct Client {
-    requested_at: i64,
-    pub owner: bool,
     pub browser_csrf: String,
+    session_id: Option<String>,
     pub csrf: String,
     pub lang: String,
     pub nonce: String,
@@ -249,6 +342,11 @@ pub struct Client {
     pub origin: String,
     pub hx: bool,
     pub secure: bool,
+}
+impl Client {
+    pub fn owner(&self) -> bool {
+        self.session_id.is_some()
+    }
 }
 fn language(headers: &HeaderMap) -> String {
     if let Some(lang @ ("ko" | "en")) = cookie(headers, LANGUAGE) {
@@ -317,19 +415,15 @@ pub async fn middleware(State(app): State<App>, mut request: Request, next: Next
     } else {
         cookie(headers, SESSION)
     };
-    let owner = session
-        .and_then(|s| {
-            issued(
-                &app.key,
-                SESSION,
-                &app.owner_binding,
-                s,
-                OWNER_IDLE_SECONDS,
-                requested_at,
-            )
-        })
-        .is_some();
-    let invalid_session = session.is_some() && !owner;
+    let authentication = match session {
+        Some(value) => app.authenticate(value, requested_at).await,
+        None => Ok(None),
+    };
+    let (session_id, auth_error) = match authentication {
+        Ok(id) => (id, None),
+        Err(err) => (None, Some(err)),
+    };
+    let owner = session_id.is_some();
     let seed =
         cookie(headers, CSRF).filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()));
     let fresh = seed.is_none();
@@ -373,9 +467,8 @@ pub async fn middleware(State(app): State<App>, mut request: Request, next: Next
         .get::<OriginalUri>()
         .map_or(request.uri(), |u| &u.0);
     let ctx = Client {
-        requested_at,
-        owner,
         browser_csrf,
+        session_id,
         csrf,
         lang: language(headers),
         nonce: random(),
@@ -396,7 +489,9 @@ pub async fn middleware(State(app): State<App>, mut request: Request, next: Next
     let path = request.uri().path();
     let owner_route = matches!(path, "/" | "/upload") || path.starts_with("/drops/");
     let web_page = path != "/api/upload";
-    let mut response = if owner_route && !ctx.owner {
+    let mut response = if let Some(err) = auth_error {
+        HttpError::Internal(err).into_response()
+    } else if owner_route && !ctx.owner() {
         crate::pages::challenge(&ctx)
     } else {
         next.run(request).await
@@ -438,14 +533,12 @@ pub async fn middleware(State(app): State<App>, mut request: Request, next: Next
         response.headers_mut().extend(error.headers().clone());
         *response.body_mut() = error.into_body();
     }
-    if !session_cookie_set(response.headers()) {
-        if invalid_session {
-            add_cookie(&mut response, &ctx, SESSION, "", Some(0));
-        } else if owner {
-            // Renew at request admission, including Range and HEAD. Streaming the
-            // response neither rechecks the cookie nor counts as further activity.
-            app.session(&mut response, &ctx);
-        }
+    // Requests are authorized at admission. Only renew when the response is ready.
+    if let Some(id) = &ctx.session_id
+        && !session_cookie_set(response.headers())
+        && let Err(err) = app.renew(&mut response, &ctx, id).await
+    {
+        eprintln!("session renewal failed id={}: {err:#}", ctx.request_id);
     }
     if fresh {
         add_cookie(&mut response, &ctx, CSRF, &seed, None);
