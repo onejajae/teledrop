@@ -757,3 +757,14 @@ test("web errors have localized content and owner mutations reject browser-only 
     expect(unknown.headers()["content-type"]).toContain("text/html");
     expect((await request.post("/settings/language", { form: { language: "ko" } })).status()).toBe(400);
 });
+
+test("sorting by name ignores ASCII letter case in both directions", async ({ request }) => {
+    await upload(request, { name: "Zebra.txt" });
+    await upload(request, { name: "apple.txt" });
+    await loginHttp(request);
+    for (const direction of ["asc", "desc"]) {
+        const html = await (await request.get("/?handler=DropList&sort=name&direction=" + direction)).text();
+        const names = [...html.matchAll(/class="td-row-title" title="([^"]+)"/g)].map(m => m[1]);
+        expect(names).toEqual(direction === "asc" ? ["apple.txt", "Zebra.txt"] : ["Zebra.txt", "apple.txt"]);
+    }
+});

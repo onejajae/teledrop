@@ -169,7 +169,7 @@ impl Store {
         page: i64,
     ) -> Result<List> {
         let column = match sort {
-            "name" => "FileName",
+            "name" => "FileName COLLATE NOCASE",
             "size" => "FileSizeBytes",
             _ => "CreatedAt",
         };
