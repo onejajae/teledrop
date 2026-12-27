@@ -4,13 +4,19 @@ function initializeUpload() {
     const fileInput = document.getElementById("upload-file");
     const uploadZone = document.getElementById("upload-zone");
     const prompt = document.getElementById("upload-prompt");
+    const fileMeta = document.getElementById("upload-meta");
     const fileName = document.getElementById("upload-filename");
+    const fileSize = document.getElementById("upload-size");
     const dropError = document.getElementById("upload-drop-error");
     const progressWrap = document.getElementById("upload-progress-wrap");
     const progress = document.getElementById("upload-progress");
-    const progressLabel = document.getElementById("upload-progress-label");
+    const progressTitle = document.getElementById("upload-progress-title");
+    const percentLabel = document.getElementById("upload-percent");
+    const speed = document.getElementById("upload-speed");
+    const uploadError = document.getElementById("upload-error");
     const login = document.getElementById("upload-login");
     const submit = document.getElementById("upload-submit");
+    const submitLabel = submit.querySelector("span");
 
     const imagePreview = document.getElementById("upload-preview");
     const videoPreview = document.getElementById("upload-video");
@@ -23,6 +29,10 @@ function initializeUpload() {
     }, { once: true });
     const syncSelectedFile = () => {
         const selectedFile = fileInput.files?.[0];
+        login.hidden = true;
+        uploadError.hidden = true;
+        tdI18n.setText(uploadError, "");
+        tdI18n.setText(submitLabel, "Upload");
         if (previewUrl) URL.revokeObjectURL(previewUrl);
         imagePreview.hidden = true;
         videoPreview.hidden = true;
@@ -40,8 +50,9 @@ function initializeUpload() {
             videoPreview.hidden = false;
         }
         prompt.hidden = Boolean(selectedFile);
-        fileName.hidden = !selectedFile;
+        fileMeta.hidden = !selectedFile;
         fileName.textContent = selectedFile?.name ?? "";
+        fileSize.textContent = selectedFile ? tdI18n.formatBytes(selectedFile.size) : "";
     };
 
     const clearDropError = () => {
@@ -64,7 +75,7 @@ function initializeUpload() {
     for (const eventName of ["dragenter", "dragover"]) {
         uploadZone.addEventListener(eventName, (event) => {
             event.preventDefault();
-            uploadZone.classList.add("is-dragging");
+            if (!fileInput.disabled) uploadZone.classList.add("is-dragging");
         });
     }
 
@@ -76,6 +87,7 @@ function initializeUpload() {
     }
 
     uploadZone.addEventListener("drop", (event) => {
+        if (fileInput.disabled) return;
         const droppedFiles = event.dataTransfer?.files;
         if (!droppedFiles?.length) {
             return;
@@ -99,18 +111,51 @@ function initializeUpload() {
     form.addEventListener("htmx:config:request", event => {
         event.detail.ctx.request.timeout = 0;
     });
+    function trackTransfer(xhr) {
+        const upload = xhr.upload;
+        const windowMs = 3000;
+        const samples = [];
+        let baseline = 0;
+        let timer;
+        upload.addEventListener("loadstart", () => {
+            const started = performance.now();
+            timer = setInterval(() => {
+                const now = performance.now();
+                // Use progress event times so delayed ticks don't extend the averaging window.
+                while (samples.length && samples[0].time <= now - windowMs) baseline = samples.shift().bytes;
+                const bytes = samples.length ? samples.at(-1).bytes - baseline : 0;
+                const perSecond = bytes * 1000 / Math.min(windowMs, now - started);
+                speed.textContent = tdI18n.formatBytes(perSecond, 1) + "/s";
+                speed.hidden = false;
+            }, 500);
+        });
+        upload.addEventListener("progress", event => {
+            samples.push({ time: performance.now(), bytes: event.loaded });
+            if (!event.lengthComputable || !event.total) return;
+            const percent = Math.min(99, Math.floor(event.loaded / event.total * 100));
+            if (progress.value === percent) return;
+            progress.value = percent;
+            tdI18n.setText(percentLabel, "Upload.Percent", [percent]);
+        });
+        upload.addEventListener("load", () => {
+            progress.value = 100;
+            tdI18n.setText(percentLabel, "Upload.Sent", [100]);
+            tdI18n.setText(progressTitle, "Upload.Saving");
+        });
+        const stopSampling = () => {
+            clearInterval(timer);
+            speed.hidden = true;
+        };
+        upload.addEventListener("loadend", stopSampling);
+        xhr.addEventListener("loadend", stopSampling);
+    }
     function sendFile(url, options) {
         return new Promise((resolve, reject) => {
             const xhr = new XMLHttpRequest();
             const abort = () => xhr.abort();
             xhr.open(options.method, url);
             for (const [name, value] of Object.entries(options.headers)) xhr.setRequestHeader(name, value);
-            xhr.upload.addEventListener("progress", event => {
-                if (!event.lengthComputable) return;
-                const percent = Math.min(100, Math.round(event.loaded / event.total * 100));
-                progress.value = percent;
-                tdI18n.setText(progressLabel, "Upload.Percent", [percent]);
-            });
+            trackTransfer(xhr);
             xhr.onload = () => {
                 const headers = new Headers();
                 for (const line of xhr.getAllResponseHeaders().trim().split(/[\r\n]+/)) {
@@ -146,26 +191,32 @@ function initializeUpload() {
             return sendFile(url, options);
         };
         login.hidden = true;
+        uploadError.hidden = true;
         uploadCard.classList.add("is-uploading");
+        fileInput.disabled = true;
         progressWrap.hidden = false;
         progress.value = 0;
-        tdI18n.setText(progressLabel, "Upload.Percent", [0]);
+        tdI18n.setText(progressTitle, "Upload.Progress");
+        tdI18n.setText(percentLabel, "Upload.Percent", [0]);
         submit.disabled = true;
-        document.getElementById("upload-progress-title").focus();
+        progressTitle.focus({ preventScroll: true });
     });
 
     form.addEventListener("htmx:finally:request", (event) => {
-        submit.disabled = false;
-
         if (!event.detail.ctx.response?.raw.ok) {
-            const restoreFocus = document.activeElement === document.getElementById("upload-progress-title")
+            const restoreFocus = document.activeElement === progressTitle
                 || document.activeElement === document.body;
             uploadCard.classList.remove("is-uploading");
+            fileInput.disabled = false;
+            submit.disabled = false;
+            progressWrap.hidden = true;
             const status = event.detail.ctx.response?.status;
             login.hidden = status !== 401;
-            if (restoreFocus) (login.hidden ? submit : login).focus();
-            tdI18n.setText(progressLabel, status === 401 ? "Upload.Expired"
+            uploadError.hidden = false;
+            tdI18n.setText(uploadError, status === 401 ? "Upload.Expired"
                 : status === 413 ? "Upload.TooLarge" : "Upload.Failed");
+            tdI18n.setText(submitLabel, "Upload.Retry");
+            if (restoreFocus) (login.hidden ? submit : login).focus();
         }
     });
 }

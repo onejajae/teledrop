@@ -29,6 +29,12 @@
             if (target === "text") node.textContent = "";
         }
     }
+    function formatBytes(value, maximumFractionDigits = 2) {
+        const units = ["B", "KB", "MB", "GB", "TB"];
+        let unit = 0;
+        while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
+        return new Intl.NumberFormat(locale(), { maximumFractionDigits }).format(value) + " " + units[unit];
+    }
     function format(root) {
         const dates = new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "medium" });
         const shortDates = new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "short" });
@@ -51,9 +57,7 @@
             time.textContent = seconds < 45 ? t("Time.SecondsAgo") : relative.format(-value, unit);
         }
         for (const node of nodes(root, "[data-file-size]")) {
-            let value = Number(node.dataset.fileSize), unit = 0;
-            while (value >= 1024 && unit < 4) { value /= 1024; unit++; }
-            node.textContent = `${new Intl.NumberFormat(locale(), { maximumFractionDigits: 2 }).format(value)} ${["B", "KB", "MB", "GB", "TB"][unit]}`;
+            node.textContent = formatBytes(Number(node.dataset.fileSize));
         }
         for (const node of nodes(root, "[data-number]")) node.textContent = new Intl.NumberFormat(locale()).format(Number(node.dataset.number));
     }
@@ -74,7 +78,7 @@
         input.setCustomValidity(key ? t(key) : "");
     }
     window.tdI18n = {
-        t, refresh, setValidity,
+        t, refresh, setValidity, formatBytes,
         setText: (node, key, args) => bind(node, "text", key, args),
         setAttribute: (node, attribute, key, args) => bind(node, attribute === "data-tooltip" ? "tooltip" : attribute, key, args),
         setPageTitle: (heading, key) => {

@@ -1,5 +1,6 @@
 import { test, expect, credentials, dropId, login, upload } from "./server.mjs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { readFile, writeFile, truncate } from "node:fs/promises";
 
 test("owner uploads, edits, renames, shares and deletes a file", async ({ page, browser, baseURL }) => {
@@ -187,6 +188,87 @@ test("invalid URL keeps the modal open and releases other actions when dismissed
     await expect(page.locator("#drop-favorite")).toHaveAttribute("data-favorite-value", "true");
 });
 
+test("upload keeps the preview and measures only the last three seconds of transfer", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 720 });
+    await login(page);
+    const input = page.locator("#upload-file");
+    const card = page.locator("#upload-card");
+    const speed = page.locator("#upload-speed");
+    await input.setInputFiles(fileURLToPath(new URL("./fixtures/preview.webm", import.meta.url)));
+    const preview = page.locator("#upload-video");
+    await preview.evaluate(video => video.readyState || new Promise(resolve => video.onloadedmetadata = resolve));
+    const source = await preview.getAttribute("src");
+    const height = (await card.boundingBox()).height;
+
+    // Control the browser's upload events independently of loopback network timing.
+    await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+    await page.clock.pauseAt(new Date("2026-01-01T00:00:01Z"));
+    await page.evaluate(() => {
+        XMLHttpRequest.prototype.send = function () {
+            window.transfer = this.upload;
+            this.upload.dispatchEvent(new ProgressEvent("loadstart"));
+        };
+    });
+    await page.locator("#upload-submit").click();
+    await expect.poll(() => page.evaluate(() => Boolean(window.transfer))).toBe(true);
+    await expect(input).toBeDisabled();
+    await expect(preview).toBeVisible();
+    await expect(preview).toHaveAttribute("src", source);
+    await expect(page.locator("#upload-submit")).toBeHidden();
+    await page.locator("#upload-zone").evaluate(zone => {
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new File(["other"], "other.txt"));
+        zone.dispatchEvent(new DragEvent("drop", { dataTransfer }));
+    });
+    await expect(page.locator("#upload-filename")).toHaveText("preview.webm");
+    const progress = loaded => page.evaluate(bytes => {
+        window.transfer.dispatchEvent(new ProgressEvent("progress", {
+            lengthComputable: true, loaded: bytes, total: 4 * 1024 * 1024,
+        }));
+    }, loaded);
+    await progress(128 * 1024);
+    await page.clock.runFor(500);
+    await expect(speed).toHaveText("256 KB/s");
+    await progress(2 * 1024 * 1024);
+    await page.clock.runFor(500);
+    await expect(speed).toHaveText("2 MB/s");
+    await expect(page.locator("#upload-percent")).toHaveText("50%");
+    expect((await card.boundingBox()).height).toBe(height);
+    // A late timer tick must exclude the first 128 KB, which is now over three seconds old.
+    await page.clock.fastForward(2250);
+    await expect(speed).toHaveText("640 KB/s");
+    await page.clock.runFor(750);
+    await expect(speed).toHaveText("0 B/s");
+    await progress(4 * 1024 * 1024 - 1);
+    await expect(page.locator("#upload-percent")).toHaveText("99%");
+    await page.evaluate(() => {
+        window.transfer.dispatchEvent(new ProgressEvent("load"));
+        window.transfer.dispatchEvent(new ProgressEvent("loadend"));
+    });
+    await page.clock.runFor(1000);
+    await expect(speed).toBeHidden();
+    await expect(page.locator("#upload-progress-title")).toHaveText("저장 확인 중");
+    await expect(page.locator("#upload-percent")).toHaveText("전송 100%");
+    expect((await card.boundingBox()).height).toBe(height);
+});
+
+test("selecting a new file clears the failed transfer and retry action", async ({ page }) => {
+    await login(page);
+    await page.route("**/upload", route => route.request().method() === "HEAD"
+        ? route.continue() : route.fulfill({ status: 500 }));
+    const input = page.locator("#upload-file");
+    await input.setInputFiles({ name: "first.txt", mimeType: "text/plain", buffer: Buffer.alloc(2048) });
+    await expect(page.locator("#upload-size")).toHaveText("2 KB");
+    await page.locator("#upload-submit").click();
+    await expect(page.locator("#upload-submit")).toHaveText("다시 시도");
+    await expect(page.locator("#upload-progress")).toBeHidden();
+    await expect(page.locator("#upload-error")).toBeVisible();
+    await input.setInputFiles({ name: "next.txt", mimeType: "text/plain", buffer: Buffer.alloc(1) });
+    await expect(page.locator("#upload-error")).toBeHidden();
+    await expect(page.locator("#upload-size")).toHaveText("1 B");
+    await expect(page.locator("#upload-submit")).toHaveText("업로드");
+});
+
 test("changing language preserves the selected file and translates a failed upload before retry", async ({ page }) => {
     await login(page);
     const selected = page.locator("#upload-file");
@@ -196,11 +278,11 @@ test("changing language preserves the selected file and translates a failed uplo
         return route.fulfill({ status: 413 });
     });
     await page.locator("#upload-submit").click();
-    await expect(page.locator("#upload-progress-label")).toHaveText("파일이 최대 크기를 초과했습니다.");
+    await expect(page.locator("#upload-error")).toHaveText("파일이 최대 크기를 초과했습니다.");
     await page.unroute("**/upload");
     await page.locator("#language-toggle").click();
     await page.locator("#language-en").click();
-    await expect(page.locator("#upload-progress-label")).toHaveText("The file exceeds the maximum size.");
+    await expect(page.locator("#upload-error")).toHaveText("The file exceeds the maximum size.");
     expect(await selected.evaluate(e => e.files[0]?.name)).toBe("원본.txt");
     await page.locator("#upload-submit").click();
     await expect(page.locator("#drop-heading")).toHaveText("원본.txt");
@@ -306,7 +388,7 @@ test("an expired upload checks the session before sending and keeps the selected
         await selected.setInputFiles(path);
         await page.click("#upload-submit");
         await expect(page.locator("#upload-login")).toBeVisible();
-        await expect(page.locator("#upload-progress-label")).toHaveAttribute("data-i18n-text", "Upload.Expired");
+        await expect(page.locator("#upload-error")).toHaveAttribute("data-i18n-text", "Upload.Expired");
         expect(await selected.evaluate(input => input.files[0].size)).toBe(size);
     }
     expect(methods).toEqual(["HEAD", "HEAD"]);

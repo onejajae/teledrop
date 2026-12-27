@@ -306,13 +306,22 @@ textarea {
     color: inherit;
 }
 
-.td-upload-filename {
+.td-upload-meta {
+    display: grid;
+    gap: 0.1875rem;
     max-width: 100%;
-    overflow: hidden;
+    color: var(--td-text-muted);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+}
+
+.td-upload-filename {
+    min-width: 0;
     color: var(--td-text);
+    font-size: 1rem;
+    line-height: 1.375rem;
     font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
 }
 
 .td-alert {
@@ -485,9 +494,10 @@ textarea {
 }
 
 .td-progress {
-    --td-progress-track: color-mix(in srgb, var(--color-primary) 15%, var(--td-surface));
+    --td-progress-track: color-mix(in srgb, var(--td-link) 15%, var(--td-surface));
+    appearance: none;
     width: 100%;
-    height: 0.75rem;
+    height: 0.5625rem;
     overflow: hidden;
     border: 0;
     border-radius: 999px;
@@ -499,11 +509,11 @@ textarea {
 }
 
 .td-progress::-webkit-progress-value {
-    background: var(--color-primary);
+    background: var(--td-link);
 }
 
 .td-progress::-moz-progress-bar {
-    background: var(--color-primary);
+    background: var(--td-link);
 }
 
 @media (max-width: 30rem) {
@@ -603,7 +613,11 @@ textarea {
 .td-login .input { height: 2.5rem; }
 .td-login-error { text-align: center; font-size: 0.875rem; color: var(--color-error); }
 #upload-form { display: flex; flex-direction: column; gap: 0.75rem; }
-.td-upload-actions { display: flex; justify-content: center; }
+.td-upload-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+#upload-error { flex: 1 1 8rem; color: var(--color-error); font-size: 0.875rem; word-break: keep-all; }
+#upload-error[hidden] ~ #upload-submit { width: 100%; }
+#upload-error:not([hidden]) ~ #upload-submit svg { display: none; }
+#upload-error:has(+ #upload-login:not([hidden])) { flex-basis: 100%; }
 .td-upload-preview { max-width: 100%; max-height: 20rem; object-fit: contain; }
 .td-list-heading { display: flex; align-items: center; min-width: 0; }
 .td-list-controls { flex-shrink: 0; }
@@ -698,16 +712,29 @@ html { overflow-y: scroll; background: var(--td-canvas); }
 .td-shell .select { appearance: none; background-image: url("/static/caret-down.svg"); background-position: right 0.75rem center; background-repeat: no-repeat; background-size: 0.75rem; }
 @media (max-width: 23rem) { .td-section-header { gap: 0.25rem; } }
 
-.td-upload-zone .td-selected-file-icon svg { width: 5rem; height: 5rem; color: var(--td-text); }
-.td-upload-filename { font-size: 0.875rem; color: var(--td-text-muted); }
-.td-uploading-title { display: none; color: var(--td-text); font-size: 1.875rem; line-height: 2.25rem; font-weight: 700; text-align: center; }
-.is-uploading .td-section-header, .is-uploading form > :not(#upload-progress-wrap) { display: none; }
-.is-uploading .td-section-body { padding-block: 1.5rem; }
-.is-uploading .td-uploading-title { display: block; }
-.is-uploading .td-progress { height: 1rem; }
-.is-uploading #upload-progress-wrap { display: flex; flex-direction: column; gap: 0.75rem; }
-.is-uploading #upload-progress { order: 1; }
-.is-uploading #upload-progress-label { margin: 0; color: var(--td-text); font-size: 1.125rem; font-weight: 600; line-height: 1.75rem; }
+.td-upload-zone .td-selected-file-icon svg { width: 4rem; height: 4rem; color: var(--td-text); }
+.is-uploading .td-upload-zone { border-color: transparent; background: var(--td-field); cursor: default; }
+.is-uploading .td-upload-actions { display: none; }
+#upload-progress-wrap {
+    display: grid;
+    align-content: space-between;
+    min-height: 2.5rem;
+    padding-block: 0.0625rem 0.1875rem;
+}
+.td-upload-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.4375rem;
+    padding-inline: 0.1875rem;
+    font-size: 0.9375rem;
+    line-height: 1.375rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+#upload-speed { color: var(--td-text-muted); font-size: 0.875rem; font-weight: 500; }
+#upload-speed::before { content: "·"; margin-right: 0.4375rem; }
+#upload-percent { margin-left: auto; color: var(--td-link); font-size: 1rem; }
 [data-theme="teledrop-dark"] .td-dialog::backdrop { background: rgb(17 24 39 / 0.8); }
 .td-list-heading .td-section-title { white-space: nowrap; }
 #drop-list .td-section-header { flex-wrap: wrap; }
@@ -723,7 +750,7 @@ body,
 .td-shell :is(
     .td-section, .td-section-title, .td-label,
     .td-logo, .td-text-action, .td-icon-button, .td-row-action,
-    .td-upload-zone, .td-upload-filename, .td-uploading-title,
+    .td-upload-zone, .td-upload-filename, .td-upload-meta,
     .td-list, .td-drop-row, .td-row-meta, .td-list-icon, .td-row-status, .td-file-card,
     .td-preview-description, .td-muted, .td-dialog, .td-dialog-header,
     .input, .select, .textarea, .btn, .td-login h1, .td-lock-form h1
