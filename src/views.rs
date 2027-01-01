@@ -120,8 +120,12 @@ pub fn environment(aliases: HashMap<String, String>) -> anyhow::Result<Environme
     );
     let icons: HashMap<String, String> =
         serde_json::from_str(include_str!("../templates/icons.json"))?;
-    env.add_function("icon", move |name: String| {
-        Value::from_safe_string(icons.get(&name).cloned().unwrap_or_default())
+    let icons: HashMap<_, _> = icons
+        .into_iter()
+        .map(|(name, svg)| (name, Value::from_safe_string(svg)))
+        .collect();
+    env.add_function("icon", move |name: &str| {
+        icons.get(name).cloned().unwrap_or_default()
     });
     env.add_function("asset", move |path: String| {
         aliases.get(&path).cloned().unwrap_or(path)
@@ -153,7 +157,7 @@ pub fn environment(aliases: HashMap<String, String>) -> anyhow::Result<Environme
             message
         },
     );
-    env.add_function("preview_kind", |s: String| preview(&s));
+    env.add_function("preview_kind", preview);
     env.add_function("file_icon", crate::icons::file_icon);
     env.add_function("file_size", file_size);
     env.add_function("grouped", grouped);

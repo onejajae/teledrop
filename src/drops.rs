@@ -2,7 +2,10 @@ use crate::{
     App, Fields, HttpResult, Posted,
     pages::{challenge, csrf, navigate, redirect},
     security::{self, Client},
-    storage::{DropAccess, DropFile, MAX_DESCRIPTION_UNITS, blob_path, fits_utf16, normalize_slug},
+    storage::{
+        DropAccess, DropFile, DropQuery, MAX_DESCRIPTION_UNITS, blob_path, fits_utf16,
+        normalize_slug,
+    },
     views::encode,
 };
 use axum::{
@@ -40,7 +43,11 @@ pub async fn detail(
     if q.contains_key("handler") {
         return Err(StatusCode::NOT_FOUND.into());
     }
-    let drop = app.store.lookup(slug).await?.ok_or(StatusCode::NOT_FOUND)?;
+    let drop = app
+        .store
+        .lookup(slug, DropQuery::Page)
+        .await?
+        .ok_or(StatusCode::NOT_FOUND)?;
     app.render(&ctx, "detail", json!({"drop":drop}), &q).await
 }
 
@@ -142,14 +149,14 @@ pub async fn change(
             Ok(Change::Favorite(value))
         }
         "metadata" => {
-            let text = f.get("DescriptionInput").map_or("", String::as_str);
-            if !fits_utf16(text, MAX_DESCRIPTION_UNITS) {
+            let mut text = f.remove("DescriptionInput").unwrap_or_default();
+            if !fits_utf16(&text, MAX_DESCRIPTION_UNITS) {
                 return Err(StatusCode::BAD_REQUEST.into());
             }
-            let text = text.trim();
-            Ok(Change::Metadata(
-                (!text.is_empty()).then(|| text.to_owned()),
-            ))
+            // Reuse the form buffer for notes up to several MiB.
+            text.truncate(text.trim_end().len());
+            text.drain(..text.len() - text.trim_start().len());
+            Ok(Change::Metadata((!text.is_empty()).then_some(text)))
         }
         "access" => match f.get("Access").map(|s| s.to_ascii_lowercase()).as_deref() {
             Some("private") => Ok(Change::Access(DropAccess::Private)),
@@ -183,7 +190,7 @@ pub async fn change(
         Ok(action) => match app.update(id.clone(), slug.clone(), action).await? {
             Outcome::Missing => {
                 // A reused URL is a conflict. A removed URL is still a 404.
-                return Err(if app.store.lookup(slug).await?.is_some() {
+                return Err(if app.store.exists(slug).await? {
                     StatusCode::CONFLICT
                 } else {
                     StatusCode::NOT_FOUND
@@ -207,7 +214,11 @@ pub async fn change(
             }
         },
     };
-    let drop = app.store.lookup(slug).await?.ok_or(StatusCode::NOT_FOUND)?;
+    let drop = app
+        .store
+        .lookup(slug, DropQuery::Page)
+        .await?
+        .ok_or(StatusCode::NOT_FOUND)?;
     if drop.id != id {
         return Err(StatusCode::CONFLICT.into());
     }
@@ -232,9 +243,9 @@ async fn access(
     ctx: &Client,
     headers: &HeaderMap,
     slug: &str,
-    unlock: bool,
+    query: DropQuery,
 ) -> HttpResult<Access> {
-    let Some(drop) = app.store.lookup(slug.into()).await? else {
+    let Some(drop) = app.store.lookup(slug.into(), query).await? else {
         return Ok(if ctx.owner() {
             Access::Missing
         } else {
@@ -247,7 +258,8 @@ async fn access(
     Ok(match drop.access {
         DropAccess::Private => Access::Login,
         DropAccess::Password { drop_password_hash }
-            if unlock || !app.unlocked(headers, slug, &drop_password_hash) =>
+            if matches!(query, DropQuery::Unlock)
+                || !app.unlocked(headers, slug, &drop_password_hash) =>
         {
             Access::Locked { drop_password_hash }
         }
@@ -273,7 +285,7 @@ pub async fn public(
     Path(slug): Path<String>,
     Query(q): Query<Fields>,
 ) -> HttpResult<Response> {
-    match access(&app, &ctx, &headers, &slug, false).await? {
+    match access(&app, &ctx, &headers, &slug, DropQuery::Page).await? {
         Access::Allowed(d) => app.render(&ctx, "public", json!({"drop":d}), &q).await,
         Access::Locked { .. } => locked(&app, &ctx, &slug, false).await,
         Access::Login => Ok(challenge(&ctx)),
@@ -296,7 +308,7 @@ pub async fn unlock(
         return Err(StatusCode::NOT_FOUND.into());
     }
     let mut r = redirect(&format!("/{}", encode(&slug)));
-    match access(&app, &ctx, &headers, &slug, true).await? {
+    match access(&app, &ctx, &headers, &slug, DropQuery::Unlock).await? {
         Access::Allowed(_) => Ok(r),
         Access::Login => Ok(challenge(&ctx)),
         Access::Missing => Err(StatusCode::NOT_FOUND.into()),
@@ -322,7 +334,7 @@ pub async fn download(
     Query(q): Query<Fields>,
     request: Request,
 ) -> HttpResult<Response> {
-    let d = match access(&app, &ctx, request.headers(), &slug, false).await? {
+    let d = match access(&app, &ctx, request.headers(), &slug, DropQuery::Download).await? {
         Access::Allowed(d) => d,
         Access::Locked { .. } => return Err(StatusCode::UNAUTHORIZED.into()),
         Access::Login => return Ok(challenge(&ctx)),

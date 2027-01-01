@@ -70,7 +70,18 @@ pub struct DropFile {
     pub location: String,
     pub created: String,
 }
-const COLUMNS: &str = "Id,Slug,Description,IsPrivate,DropPasswordHash,IsFavorite,FileName,FileHash,FileSizeBytes,ContentType,Location,CreatedAt";
+
+#[derive(Clone, Copy)]
+pub enum DropQuery {
+    Page,
+    Download,
+    Unlock,
+}
+
+// Keep the access decision and file metadata in one snapshot. Only pages render notes.
+const SELECT_DROP: &str = "SELECT Id, Slug, CASE WHEN ?2 THEN Description END,
+    IsPrivate, DropPasswordHash, IsFavorite, FileName, FileHash, FileSizeBytes,
+    ContentType, Location, CreatedAt FROM Drops WHERE Slug=?1";
 
 fn read_drop(row: &Row<'_>) -> rusqlite::Result<DropFile> {
     let access = if row.get(3)? {
@@ -148,15 +159,26 @@ impl Store {
         .await?
     }
 
-    pub async fn lookup(&self, slug: String) -> Result<Option<DropFile>> {
+    pub async fn lookup(&self, slug: String, query: DropQuery) -> Result<Option<DropFile>> {
         self.run(move |db| {
             Ok(db
                 .query_row(
-                    &format!("SELECT {COLUMNS} FROM Drops WHERE Slug=?"),
-                    [slug],
+                    SELECT_DROP,
+                    params![slug, matches!(query, DropQuery::Page)],
                     read_drop,
                 )
                 .optional()?)
+        })
+        .await
+    }
+
+    pub async fn exists(&self, slug: String) -> Result<bool> {
+        self.run(move |db| {
+            Ok(db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM Drops WHERE Slug=?)",
+                [slug],
+                |row| row.get(0),
+            )?)
         })
         .await
     }
@@ -204,7 +226,11 @@ impl Store {
         .await
     }
 
-    pub async fn insert(&self, upload: Upload, description: Option<String>) -> Result<DropFile> {
+    pub async fn insert(
+        &self,
+        upload: Upload,
+        description: Option<String>,
+    ) -> Result<StoredUpload> {
         self.run(move |db| {
             let tx = db.transaction()?;
             let id = Uuid::new_v4().to_string();
@@ -229,11 +255,6 @@ impl Store {
                 if changed == 0 {
                     continue;
                 }
-                let drop = tx.query_row(
-                    &format!("SELECT {COLUMNS} FROM Drops WHERE Id=?"),
-                    [id],
-                    read_drop,
-                )?;
                 upload.temp.persist_noclobber(&dest)?;
                 if let Err(error) = tx.commit() {
                     if let Err(cleanup) = std::fs::remove_file(&dest) {
@@ -241,11 +262,17 @@ impl Store {
                     }
                     return Err(error.into());
                 }
-                return Ok(drop);
+                return Ok(StoredUpload { slug, name: upload.name, size: upload.size });
             }
             bail!("Could not allocate a unique slug")
         }).await
     }
+}
+
+pub struct StoredUpload {
+    pub slug: String,
+    pub name: String,
+    pub size: i64,
 }
 
 pub struct Upload {
@@ -319,11 +346,7 @@ mod tests {
                 params![label, private, hash],
             ).unwrap();
             let drop = db
-                .query_row(
-                    &format!("SELECT {COLUMNS} FROM Drops WHERE Id=?"),
-                    [label],
-                    read_drop,
-                )
+                .query_row(SELECT_DROP, params![label, true], read_drop)
                 .unwrap();
             assert_eq!(drop.access.columns(), (private, hash));
             let rendered = serde_json::to_value(drop).unwrap();
@@ -356,7 +379,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn list_only_returns_summary_fields_for_files_with_large_descriptions() {
+    async fn only_page_queries_load_large_descriptions() {
         let directory = tempfile::tempdir().unwrap();
         let (store, _) = Store::open(directory.path().join("database.db"))
             .await
@@ -370,6 +393,15 @@ mod tests {
             )?;
             Ok(())
         }).await.unwrap();
+        for query in [DropQuery::Download, DropQuery::Unlock, DropQuery::Page] {
+            let file = store.lookup("one".into(), query).await.unwrap().unwrap();
+            assert_eq!(
+                file.description.as_deref().map(str::len),
+                matches!(query, DropQuery::Page).then_some(1024 * 1024)
+            );
+            assert_eq!(file.access.columns(), (false, Some("secret")));
+            assert_eq!(file.location, "location");
+        }
         let list = store.list("created_at", "desc", 1).await.unwrap();
         let expected = serde_json::json!([{
             "slug":"one", "name":"note.txt", "mime":"text/plain", "size":12,
@@ -377,6 +409,69 @@ mod tests {
         }]);
         assert_eq!(list.count, 1);
         assert_eq!(serde_json::to_value(list.drops).unwrap(), expected);
+    }
+
+    #[tokio::test]
+    async fn a_stored_upload_matches_the_committed_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let (store, _) = Store::open(directory.path().join("database.db"))
+            .await
+            .unwrap();
+        let mut temp = tempfile::NamedTempFile::new_in(&directory).unwrap();
+        temp.write_all(b"abc").unwrap();
+        let saved = store
+            .insert(
+                Upload {
+                    temp: temp.into_temp_path(),
+                    name: "메모.txt".into(),
+                    mime: "text/plain".into(),
+                    hash: "hash".into(),
+                    size: 3,
+                },
+                Some(" note ".into()),
+            )
+            .await
+            .unwrap();
+        assert!(store.exists(saved.slug.clone()).await.unwrap());
+        let file = store
+            .lookup(saved.slug.clone(), DropQuery::Page)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.slug, file.slug);
+        assert_eq!(saved.name, file.name);
+        assert_eq!(saved.size, file.size);
+        assert_eq!(file.description.as_deref(), Some(" note "));
+        assert_eq!(
+            std::fs::read(directory.path().join(file.location)).unwrap(),
+            b"abc"
+        );
+    }
+
+    #[tokio::test]
+    async fn tied_dates_keep_id_order_across_pages_in_both_directions() {
+        let directory = tempfile::tempdir().unwrap();
+        let (store, _) = Store::open(directory.path().join("database.db"))
+            .await
+            .unwrap();
+        store.run(|db| {
+            for n in (0..21).rev() {
+                db.execute(
+                    "INSERT INTO Drops(Id,Slug,IsPrivate,IsFavorite,FileName,FileHash,FileSizeBytes,ContentType,Location,CreatedAt)
+                     VALUES(?1,?1,1,0,'a','hash',1,'text/plain','loc','2026-01-01')",
+                    [format!("f{n:02}")],
+                )?;
+            }
+            Ok(())
+        }).await.unwrap();
+        for direction in ["asc", "desc"] {
+            let first = store.list("created_at", direction, 1).await.unwrap();
+            let last = store.list("created_at", direction, 2).await.unwrap();
+            assert_eq!(first.drops.len(), 20);
+            assert_eq!(first.drops[19].slug, "f19");
+            assert_eq!(last.drops.len(), 1);
+            assert_eq!(last.drops[0].slug, "f20");
+        }
     }
 
     #[tokio::test]

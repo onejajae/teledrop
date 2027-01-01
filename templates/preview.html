@@ -2,13 +2,14 @@
     {% if page != "detail" %}
         {% include "description.html" %}
     {% endif %}
-    {% if preview_kind(drop.mime) == "Image" %}
+    {% set kind = preview_kind(drop.mime) %}
+    {% if kind == "Image" %}
         <div class="td-preview"><img src="{{ inline_url }}" alt="{{ drop.name }}" ></div>
-    {% elif preview_kind(drop.mime) == "Video" %}
+    {% elif kind == "Video" %}
         <div class="td-preview"><video src="{{ inline_url }}#t=0.001" controls preload="metadata"></video></div>
-    {% elif preview_kind(drop.mime) == "Audio" %}
+    {% elif kind == "Audio" %}
         <audio src="{{ inline_url }}" controls class="w-full"></audio>
-    {% elif preview_kind(drop.mime) == "Pdf" %}
+    {% elif kind == "Pdf" %}
         <div class="td-pdf-preview" data-pdf-url="{{ inline_url }}">
             <div class="td-pdf-toolbar">
                 <button type="button" class="btn btn-sm" data-pdf-prev disabled data-i18n-aria-label="Pdf.Previous" aria-label="{{ t("Pdf.Previous") }}" data-i18n-text="Previous">{{ t("Previous") }}</button>

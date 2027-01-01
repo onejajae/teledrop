@@ -17,7 +17,7 @@ fn http_date(headers: &HeaderMap, name: header::HeaderName) -> Option<SystemTime
 
 // Ignore malformed and multipart ranges. ServeFile handles seeking, streaming,
 // HEAD and 416 for a single normalized range.
-fn single_range(value: &str, length: u64) -> Option<HeaderValue> {
+fn single_range(value: &str, length: Option<u64>) -> Option<HeaderValue> {
     let (unit, range) = value.split_once('=')?;
     if !unit.trim().eq_ignore_ascii_case("bytes") {
         return None;
@@ -32,7 +32,7 @@ fn single_range(value: &str, length: u64) -> Option<HeaderValue> {
     };
     let range = if start.is_empty() {
         let suffix = number(end)?;
-        format!("bytes={}-", length.saturating_sub(suffix))
+        format!("bytes={}-", length?.saturating_sub(suffix))
     } else {
         let first = number(start)?;
         if end.is_empty() {
@@ -88,27 +88,44 @@ async fn prepare_request(path: &std::path::Path, headers: &mut HeaderMap, etag: 
     let Some(range) = headers.remove(header::RANGE) else {
         return;
     };
-    // Use the physical file's length and last write time, including imported files.
-    let Ok(meta) = tokio::fs::metadata(path).await else {
+    let Ok(raw) = range.to_str() else {
         return;
     };
+    let mut if_range_date = None;
     if let Some(value) = headers.get(header::IF_RANGE) {
-        let matches_date = http_date(headers, header::IF_RANGE).is_some_and(|date| {
-            meta.modified().is_ok_and(|modified| {
+        if headers.get_all(header::IF_RANGE).iter().nth(1).is_some() {
+            return;
+        }
+        if value != etag {
+            let Some(date) = http_date(headers, header::IF_RANGE) else {
+                return;
+            };
+            if_range_date = Some(date);
+        }
+    }
+    // ServeFile checks the file itself. Only suffix ranges need the actual
+    // length here, and only date validators need the modification time.
+    let suffix = raw
+        .split_once('=')
+        .is_some_and(|(_, r)| r.trim_start().starts_with('-'));
+    let length = if suffix || if_range_date.is_some() {
+        let Ok(meta) = tokio::fs::metadata(path).await else {
+            return;
+        };
+        if let Some(date) = if_range_date
+            && !meta.modified().is_ok_and(|modified| {
                 modified
                     .duration_since(date)
                     .is_ok_and(|delta| delta.as_secs() == 0)
             })
-        });
-        if headers.get_all(header::IF_RANGE).iter().nth(1).is_some()
-            || (value != etag && !matches_date)
         {
             return;
         }
-    }
-    if let Ok(raw) = range.to_str()
-        && let Some(normalized) = single_range(raw, meta.len())
-    {
+        Some(meta.len())
+    } else {
+        None
+    };
+    if let Some(normalized) = single_range(raw, length) {
         headers.insert(header::RANGE, normalized);
     }
 }

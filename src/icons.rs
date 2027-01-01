@@ -1,4 +1,4 @@
-pub fn file_icon(content_type: String, filename: String) -> &'static str {
+pub fn file_icon(content_type: &str, filename: &str) -> &'static str {
     let media = content_type
         .split(';')
         .next()
@@ -98,7 +98,7 @@ mod tests {
             ("text/plain", "notes", "file-text"),
             ("application/x-unknown", "unknown.xyz", "file"),
         ] {
-            let icon = file_icon(mime.to_owned(), name.to_owned());
+            let icon = file_icon(mime, name);
             assert_eq!(icon, expected, "{mime} {name}");
             assert!(icons[icon].starts_with("<svg"), "{icon}");
         }

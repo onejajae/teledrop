@@ -110,7 +110,8 @@ async fn main() -> Result<()> {
     let assets =
         PathBuf::from(env::var_os("TELEDROP_ASSETS").unwrap_or_else(|| "ui/wwwroot".into()));
     let aliases = assets::fingerprinted(&assets)?;
-    let views = views::environment(aliases.clone())?;
+    let assets = assets::router(&assets, &aliases);
+    let views = views::environment(aliases)?;
     let (store, key) = storage::Store::open(database).await?;
     let app = App(Arc::new(Config {
         store,
@@ -151,7 +152,7 @@ async fn main() -> Result<()> {
             security::middleware,
         ))
         .with_state(app);
-    let router = dynamic.merge(assets::router(&assets, &aliases));
+    let router = dynamic.merge(assets);
     let listener = tokio::net::TcpListener::bind(&address).await?;
     eprintln!("Listening on {}", listener.local_addr()?);
     axum::serve(
