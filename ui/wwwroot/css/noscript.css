@@ -1,0 +1,49 @@
+/* Native controls and ordinary links remain usable without scripts. */
+#language-toggle, #theme-toggle, #drop-sort-toggle, .td-toolbar button[type="button"],
+.td-dialog [data-dialog-close], .td-description [data-description-cancel], .td-description-hint,
+.td-description > .td-preview-description, .td-access-hint, .td-toolbar-divider,
+.td-menu-separator, .td-menu-group, .td-file-hash [data-copy-hash], #copy-share-link,
+.td-pdf-toolbar [data-pdf-prev], .td-pdf-toolbar [data-pdf-next], [data-pdf-status] { display: none; }
+
+#language-fallback { display: flex; }
+.td-topbar { height: auto; min-height: 2.5rem; flex-wrap: wrap; }
+.td-topbar .td-topbar-side { width: auto; min-width: 0; }
+.td-topbar-end { margin-left: auto; }
+
+#drop-detail .td-section-header { flex-direction: column; align-items: stretch; }
+#drop-heading { white-space: normal; overflow-wrap: anywhere; }
+.td-toolbar { flex-wrap: wrap; gap: 0.5rem; }
+.td-toolbar .td-menu, .td-list-controls { min-width: 0; max-width: 100%; }
+.td-toolbar .td-menu-items, #drop-sort-menu {
+    display: flex;
+    position: static;
+    flex-flow: row wrap;
+    min-width: 0;
+    width: auto;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+}
+#drop-sort-menu [role="group"] { display: flex; flex-wrap: wrap; }
+#drop-sort-menu [role="menuitemradio"], .td-toolbar [role^="menuitem"] {
+    width: auto;
+    white-space: normal;
+    padding-inline: 0.5rem;
+}
+.td-description, .td-description-form { display: block !important; }
+.td-dialog {
+    display: block;
+    position: static;
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+}
+
+.td-upload-zone input[type="file"] {
+    position: static;
+    clip: auto;
+    width: 100%;
+    height: auto;
+}
+#upload-prompt, #upload-icon { display: none; }

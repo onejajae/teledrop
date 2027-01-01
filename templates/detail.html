@@ -2,7 +2,7 @@
     <div class="td-section-body">
         <div class="td-section-header">
             {% include "heading.html" %}
-            <div class="td-toolbar" data-i18n-aria-label="Manage" aria-label="{{ t("Manage") }}">
+            <div class="td-toolbar" role="group" data-i18n-aria-label="Manage" aria-label="{{ t("Manage") }}">
                 {% include "access.html" %}
                 <span class="td-toolbar-divider" aria-hidden="true"></span>
                 <div class="td-menu">
@@ -33,4 +33,3 @@
 {% include "passworddialog.html" %}
 {% include "urldialog.html" %}
 {% include "deletedialog.html" %}
-{% if full %}<noscript><style>.td-dialog { display: block; position: static; margin: 0.75rem 0; width: 100%; max-width: none; } .td-toolbar button[type=button], [data-dialog-close] { display: none; } .td-toolbar .td-menu-items { display: flex !important; position: static; flex-direction: row; border: 0; box-shadow: none; padding: 0; min-width: 0; } .td-access-hint { display: none; } .td-description, .td-description-form { display: block !important; } .td-description > .td-preview-description, [data-description-cancel], .td-description-hint { display: none !important; }</style></noscript>{% endif %}

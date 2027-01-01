@@ -3,9 +3,9 @@
     <section class="td-section">
         <div class="td-section-body">
             <form data-public-unlock hx-post="/{{ slug|urlencode }}?handler=Unlock" hx-target="#public-drop" hx-swap="outerHTML" hx-push-url="false" method="post" class="td-lock-form" action="/{{ slug|urlencode }}?handler=Unlock">
-        <input type="hidden" name="__RequestVerificationToken" value="{{ csrf }}" />
+                <input type="hidden" name="__RequestVerificationToken" value="{{ csrf }}" />
                 <h1><label for="DropPassword" data-i18n-text="Password.Enter">{{ t("Password.Enter") }}</label></h1>
-                <input type="password" class="input w-full" autocomplete="current-password" required id="DropPassword" name="DropPassword" {% if unlock_error %}aria-invalid="true"{% endif %} {% if unlock_error %}aria-describedby="unlock-error"{% endif %} data-i18n-placeholder="Password" placeholder="{{ t("Password") }}">
+                <input type="password" class="input w-full" autocomplete="current-password" required id="DropPassword" name="DropPassword" {% if unlock_error %}aria-invalid="true" aria-describedby="unlock-error"{% endif %} data-i18n-placeholder="Password" placeholder="{{ t("Password") }}">
                 {% if unlock_error %}
                     <p id="unlock-error" class="text-sm text-error mb-3" role="alert" data-i18n-text="Password.Incorrect">{{ t("Password.Incorrect") }}</p>
                 {% endif %}

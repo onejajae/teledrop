@@ -290,3 +290,47 @@ test("an invalid upload limit stops startup instead of silently removing the cap
     }
     expect(existsSync(db)).toBe(false);
 });
+
+test("mobile access menu exposes the full current value and focuses the checked item", async ({ page }) => {
+    const file = await upload(page.request);
+    await login(page);
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto("/drops/" + file.slug);
+    const toggle = page.locator("#access-toggle");
+    await expect(toggle).toHaveAccessibleName("공개 범위 나만 보기");
+    await toggle.click();
+    await expect(page.locator("#access-private")).toBeFocused();
+    await page.click("#access-public");
+    await expect(toggle).toHaveAccessibleName("공개 범위 링크 공개");
+    await toggle.click();
+    await expect(page.locator("#access-public")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(toggle).toBeFocused();
+});
+
+for (const locale of ["ko-KR", "en-US"]) {
+    test(`mobile native controls fit and remain usable without JS (${locale})`, async ({ browser, baseURL }) => {
+        const page = await browser.newPage({
+            baseURL, locale, javaScriptEnabled: false, viewport: { width: 320, height: 800 },
+        });
+        try {
+            const file = await upload(page.request, { name: "long-".repeat(12) + "name.txt" });
+            await login(page);
+            await expect(page.locator("#upload-file")).toBeVisible();
+            await expect(page.locator("#theme-toggle")).toBeHidden();
+            await expect(page.locator("#drop-sort-asc")).toBeVisible();
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+            await page.goto("/drops/" + file.slug);
+            await expect(page.locator("#drop-heading")).toBeVisible();
+            await expect(page.locator("[data-description-cancel]")).toBeHidden();
+            await expect(page.locator("#favorite-button")).toBeVisible();
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+            await page.click("#drop-sort-asc");
+            await expect(page.locator("#drop-sort-asc")).toHaveAttribute("aria-checked", "true");
+            await page.click("#access-public");
+            await expect(page.locator("#drop-access")).toHaveAttribute("data-access-level", "public");
+        } finally {
+            await page.close();
+        }
+    });
+}

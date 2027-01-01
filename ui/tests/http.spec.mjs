@@ -201,8 +201,15 @@ test("locale negotiation, safe return location and immutable assets", async ({ r
     const markup = await login.text();
     const nonce = /'nonce-([^']+)'/.exec(login.headers()["content-security-policy"])[1];
     expect(markup).toContain('nonce="' + nonce + '"');
-    const fonts = [...markup.matchAll(/url\("([^"]+\.woff2)"\)/g)];
-    expect(fonts).toHaveLength(4);
+    const sheet = /href="(\/fonts\/pretendard\.[a-f0-9]{20}\.css)"/.exec(markup.replaceAll("&#x2f;", "/"))[1];
+    const css = await request.get(sheet);
+    expect(css.status()).toBe(200);
+    expect(css.headers()["cache-control"]).toContain("immutable");
+    expect((await request.get(sheet, { headers: { "if-none-match": css.headers().etag } })).status()).toBe(304);
+    const source = await css.text();
+    const fonts = [...source.matchAll(/url\("(\/fonts\/[^"]+\.[a-f0-9]{20}\.woff2)"\)/g)];
+    expect(fonts.length).toBeGreaterThan(0);
+    expect(fonts).toHaveLength(source.match(/@font-face/g).length);
     for (const [, font] of fonts) {
         const { headers, status } = await request
             .get(font)

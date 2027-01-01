@@ -24,27 +24,27 @@
             document.documentElement.dataset.theme = `teledrop-${theme}`;
         })();
     </script>
-    <style>{% for weight, label in [[400,"Regular"],[500,"Medium"],[600,"SemiBold"],[700,"Bold"]] %}
-        @font-face { font-family: Pretendard; font-style: normal; font-weight: {{ weight }}; font-display: swap; src: url("{{ asset("/fonts/Pretendard-" ~ label ~ ".woff2")|safe }}") format("woff2"); }
-    {% endfor %}</style>
+    <link rel="stylesheet" href="{{ asset("/fonts/pretendard.css") }}">
     <link rel="stylesheet" href="{{ asset("/css/app.css") }}" >
+    <noscript><link rel="stylesheet" href="{{ asset("/css/noscript.css") }}"></noscript>
 </head>
-<body class="{{ ("td-page-login" if (page == "login") else "") }}">
+<body{% if page == "login" %} class="td-page-login"{% endif %}>
     <div class="td-shell">
         <header class="td-topbar">
-            {% if not (page == "login") %}
+            {% if page != "login" %}
                 <div class="td-topbar-side td-topbar-start">
                     {% if owner %}
                         <form method="post" action="/?handler=Logout">
-        <input type="hidden" name="__RequestVerificationToken" value="{{ csrf }}" />
+                            <input type="hidden" name="__RequestVerificationToken" value="{{ csrf }}" />
                             <button type="submit" class="td-text-action" data-i18n-text="Logout">{{ t("Logout") }}</button>
                         </form>
                     {% endif %}
                 </div>
             {% endif %}
 
-            <nav class="td-topbar-side td-topbar-end" data-i18n-aria-label="{{ ("Navigation.Settings" if (page == "login") else "Navigation.External") }}" aria-label="{{ t(("Navigation.Settings" if (page == "login") else "Navigation.External")) }}">
-                {% if not (page == "login") %}
+            {% set nav_key = "Navigation.Settings" if page == "login" else "Navigation.External" %}
+            <nav class="td-topbar-side td-topbar-end" data-i18n-aria-label="{{ nav_key }}" aria-label="{{ t(nav_key) }}">
+                {% if page != "login" %}
                     <a href="https://github.com/onejajae/teledrop"
                        target="_blank"
                        rel="noreferrer noopener"
@@ -62,12 +62,12 @@
             </nav>
         </header>
 
-        {% if not (page == "login") %}
-            <div class="td-brand">
+        {% if page != "login" %}
+            <nav class="td-brand" data-i18n-aria-label="Brand.Home" aria-label="{{ t("Brand.Home") }}">
                 <a href="/" data-pane-link data-i18n-aria-label="Brand.Home" aria-label="{{ t("Brand.Home") }}">
                     {% include "logo.html" %}
                 </a>
-            </div>
+            </nav>
         {% endif %}
 
         <main class="td-content">
@@ -78,7 +78,6 @@
                 <p id="drop-navigation-error" role="alert" class="text-sm text-error" hidden></p>
                 <p id="drop-list-status" class="sr-only" role="status" aria-atomic="true"></p>
                 {% include "list.html" %}
-                <noscript><style>#drop-sort-toggle { display: none !important; } #drop-sort-menu { display: flex !important; position: static; flex-direction: row; flex-wrap: wrap; align-items: center; border: 0; box-shadow: none; padding: 0; min-width: 0; } #drop-sort-menu [role=group] { display: flex; } #drop-sort-menu .td-menu-group, #drop-sort-menu .td-menu-separator { display: none; }</style></noscript>
             {% else %}
                 {% include page ~ ".html" %}
             {% endif %}

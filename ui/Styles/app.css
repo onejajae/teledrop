@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
 
 /* Semantic error color follows the selected application theme. */
 @utility text-error {
@@ -6,7 +6,6 @@
 }
 
 @source "../../templates/**/*.html";
-@source not "../tests";
 
 :root,
 [data-theme="teledrop-light"] {
@@ -20,25 +19,21 @@
     --td-surface-hover: #f3f4f6;
     --td-field: #f3f4f6;
     --td-border: #6b7280;
-    --td-border-strong: #9ca3af;
     --td-text: #111827;
     --td-text-muted: #5f6673;
     --td-divider: #e5e7eb;
     --td-selected: #e0f2fe;
     --td-selected-text: #075985;
-    --td-selected-muted: #075985;
     --td-danger: #dc2626;
     --td-danger-content: #ffffff;
     --td-link: #0369a1;
     --td-primary-hover: #075985;
-    --td-focus-ring: #0369a1;
+    --td-focus-ring: var(--td-link);
     --td-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
 }
 
 [data-theme="teledrop-dark"] {
     color-scheme: dark;
-    --color-primary: #0369a1;
-    --color-primary-content: #ffffff;
     --color-success: #4ade80;
     --color-error: #fda4af;
     --td-canvas: #111827;
@@ -46,19 +41,14 @@
     --td-surface-hover: #374151;
     --td-field: #111827;
     --td-border: #9ca3af;
-    --td-border-strong: #6b7280;
     --td-text: #e5e7eb;
     --td-text-muted: #9ca3af;
     --td-divider: #374151;
     --td-selected: #164e63;
     --td-selected-text: #bae6fd;
-    --td-selected-muted: #bae6fd;
     --td-danger: #f87171;
     --td-danger-content: #450a0a;
     --td-link: #7dd3fc;
-    --td-primary-hover: #075985;
-    --td-focus-ring: #7dd3fc;
-    --td-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
 }
 
 @layer base {
@@ -73,19 +63,7 @@ body {
     margin: 0;
     background: var(--td-canvas);
     color: var(--td-text);
-    font-family: Pretendard, system-ui, sans-serif;
-    transition: background-color 160ms ease, color 160ms ease;
-}
-
-button,
-input,
-select,
-textarea {
-    font: inherit;
-}
-
-[hidden] {
-    display: none !important;
+    font-family: "Pretendard Variable", system-ui, sans-serif;
 }
 
 ::selection {
@@ -120,7 +98,6 @@ textarea {
     display: flex;
     width: 8rem;
     align-items: center;
-    gap: 0;
 }
 
 .td-topbar-start {
@@ -138,7 +115,6 @@ textarea {
     color: var(--td-text);
     font-size: 1rem;
     font-weight: 600;
-    transition: background-color 120ms ease;
 }
 
 .td-text-action:hover {
@@ -154,7 +130,6 @@ textarea {
     justify-content: center;
     border-radius: 0.55rem;
     color: var(--td-text-muted);
-    transition: background-color 120ms ease, color 120ms ease;
 }
 
 .td-icon-button:hover {
@@ -169,7 +144,8 @@ textarea {
     outline-offset: 2px;
 }
 
-.td-icon-button svg {
+.td-icon-button svg,
+.td-row-action svg {
     width: 1.25rem;
     height: 1.25rem;
 }
@@ -252,7 +228,6 @@ textarea {
     background: var(--td-field);
     padding: 0.75rem;
     text-align: center;
-    transition: border-color 120ms ease, background-color 120ms ease;
 }
 
 .td-upload-zone:hover,
@@ -302,10 +277,6 @@ textarea {
     font-size: 1rem;
 }
 
-.td-upload-prompt strong {
-    color: inherit;
-}
-
 .td-upload-meta {
     display: grid;
     gap: 0.1875rem;
@@ -341,18 +312,17 @@ textarea {
 
 .td-list {
     overflow: hidden;
-    border: 1px solid var(--td-border);
-    border-radius: 0.65rem;
+    border: 1px solid var(--td-divider);
+    border-radius: 0.5rem;
     background: var(--td-surface);
 }
 
 .td-drop-row {
     display: flex;
+    color: var(--td-text);
     align-items: center;
-    gap: 0;
     min-width: 0;
     padding: 0.5rem 0.25rem;
-    transition: background-color 120ms ease;
 }
 
 .td-drop-row + .td-drop-row {
@@ -364,9 +334,9 @@ textarea {
 }
 
 .td-row-title {
-    display: block;
     overflow: hidden;
-    font-weight: 600;
+    font-weight: 500;
+    line-height: 1.5rem;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -374,8 +344,9 @@ textarea {
 .td-row-meta {
     display: flex;
     min-width: 0;
-    flex-wrap: wrap;
-    gap: 0.15rem 0.3rem;
+    overflow: hidden;
+    white-space: nowrap;
+    gap: 0.3rem;
     color: var(--td-text-muted);
     font-size: 0.875rem;
     line-height: 1.25rem;
@@ -394,11 +365,6 @@ textarea {
 .td-row-action:hover {
     background: color-mix(in srgb, var(--td-text) 10%, transparent);
     color: var(--td-text);
-}
-
-.td-row-action svg {
-    width: 1.25rem;
-    height: 1.25rem;
 }
 
 .td-favorite [data-favorite-filled] svg,
@@ -480,9 +446,6 @@ textarea {
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    border-radius: 0;
-    background: transparent;
-    padding: 0;
 }
 
 .td-preview img,
@@ -609,7 +572,6 @@ textarea {
 
 .td-login .td-section-body { padding: 2.25rem 1.75rem 1.75rem; }
 .td-login h1 { color: var(--td-text); font-size: 1.5rem; line-height: 2rem; font-weight: 700; }
-.td-login .td-fieldset { gap: 0.5rem; }
 .td-login .input { height: 2.5rem; }
 .td-login-error { text-align: center; font-size: 0.875rem; color: var(--color-error); }
 #upload-form { display: flex; flex-direction: column; gap: 0.75rem; }
@@ -621,21 +583,16 @@ textarea {
 .td-upload-preview { max-width: 100%; max-height: 20rem; object-fit: contain; }
 .td-list-heading { display: flex; align-items: center; min-width: 0; }
 .td-list-controls { flex-shrink: 0; }
-.td-drop-row { color: var(--td-text); }
-.td-drop-row:hover { background: var(--td-surface-hover); text-decoration: none; }
 .td-drop-row.is-current { background: var(--td-selected); color: var(--td-selected-text); }
-.td-drop-row.is-current .td-row-meta { color: var(--td-selected-muted); }
-.td-drop-row.is-current .td-list-icon { color: var(--td-selected-text); }
+.td-drop-row.is-current .td-row-meta { color: var(--td-selected-text); }
 .td-list-icon { display: flex; flex: 0 0 auto; padding: 0.375rem; }
 .td-list-icon svg { width: 2rem; height: 2rem; }
 .td-row-copy { min-width: 0; flex: 1; padding-inline-start: 0.25rem; }
-.td-row-copy .td-row-title { font-weight: 500; line-height: 1.5rem; }
 .td-drop-row.is-current .td-row-title { font-weight: 600; }
-.td-row-meta { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; color: var(--td-text-muted); font-weight: 400; }
 .td-row-meta > * { flex: none; }
 .td-row-status { display: flex; flex: 0 0 auto; gap: 0.5rem; padding-inline: 0.5rem 0.75rem; color: var(--td-text-muted); }
 .td-row-status svg { display: block; width: 1.125rem; height: 1.125rem; }
-.td-drop-row.is-current .td-row-status { color: var(--td-selected-muted); }
+.td-drop-row.is-current .td-row-status { color: var(--td-selected-text); }
 /* 상세 화면처럼 누구나 열 수 있는 링크 공개만 강조색으로 표시한다. */
 .td-drop-row:not(.is-current) .td-row-public { color: var(--td-link); }
 /* 이전·현재·다음 자리를 고정해 페이지를 넘겨도 버튼이 움직이지 않게 한다. */
@@ -665,9 +622,9 @@ textarea {
 .td-file-hash [data-tooltip]::after { left: auto; right: 0; transform: none; }
 .td-preview-content { display: flex; flex-direction: column; gap: 0.75rem; }
 .td-pdf-preview { width: 100%; border: 1px solid var(--td-divider); border-radius: 0.5rem; background: var(--td-field); overflow: hidden; }
-.td-pdf-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem; color: var(--td-text); font-size: 0.875rem; }
+.td-pdf-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem; color: var(--td-text); font-size: 0.875rem; }
 .td-pdf-preview canvas { display: block; width: 100%; height: auto; }
-/* 소유자 화면의 설명 편집. 보기 영역을 누르면 같은 자리가 입력칸으로 바뀐다. */
+/* 파일 작업 메뉴에서 여는 설명 편집기 */
 .td-description { margin-bottom: 0.75rem; }
 .td-description:not(.is-editing) .td-description-form,
 .td-description.is-editing > .td-preview-description,
@@ -682,8 +639,6 @@ textarea {
 .td-toolbar { display: flex; align-items: center; flex-shrink: 0; }
 /* 툴바는 헤더 오른쪽 끝에 있으므로 툴팁을 버튼 오른쪽에 맞춰 화면 밖으로 넘치지 않게 한다. */
 .td-toolbar [data-tooltip]::after { left: auto; right: 0; transform: none; }
-.td-toolbar .td-row-action { width: 2rem; height: 2rem; }
-.td-toolbar .td-row-action svg { width: 1.25rem; height: 1.25rem; }
 /* 공개 범위 버튼(공개·비밀번호)과 드물게 쓰는 작업 메뉴(URL·삭제)를 나눈다. */
 .td-toolbar-divider { width: 1px; height: 1.25rem; margin-inline: 0.375rem; background: var(--td-divider); }
 .td-dialog { width: calc(100% - 2rem); max-width: 28rem; max-height: calc(100vh - 2rem); padding: 0; border: 0; border-radius: 0.5rem; background: var(--td-surface); color: var(--td-text); box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); margin: auto; }
@@ -696,20 +651,17 @@ textarea {
 .td-dialog form:not(.td-dialog-actions) { display: flex; flex-direction: column; gap: 1rem; }
 .td-dialog-message { margin-bottom: 0.25rem; overflow-wrap: anywhere; }
 .td-dialog-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 1.25rem; }
-.td-dialog .td-fieldset { gap: 0.5rem; }
 .td-lock-form { max-width: 18rem; margin: 1.5rem auto 0.25rem; text-align: center; }
 .td-lock-form h1 { font-size: 1.5rem; font-weight: 700; line-height: 2rem; color: var(--td-text); }
 .td-lock-form .input { margin: 0.75rem 0; text-align: center; }
 .td-lock-form .btn { margin-bottom: 0.25rem; padding-inline: 2rem; }
-@media (max-width: 30rem) { .td-toolbar { gap: 0; } .td-toolbar .td-row-action { width: 1.75rem; } }
+@media (max-width: 30rem) { .td-toolbar .td-row-action { width: 1.75rem; } }
 
 .td-shell { display: flow-root; }
 .td-login form { display: flex; flex-direction: column; gap: 1.25rem; margin-top: 1.75rem; }
 .td-login form > .btn { margin-top: 0.25rem; }
 
-html { overflow-y: scroll; background: var(--td-canvas); }
-.td-list { border-color: var(--td-divider); border-radius: 0.5rem; }
-.td-shell .select { appearance: none; background-image: url("/static/caret-down.svg"); background-position: right 0.75rem center; background-repeat: no-repeat; background-size: 0.75rem; }
+.td-shell .select { background-image: url("/static/caret-down.svg"); background-position: right 0.75rem center; background-repeat: no-repeat; background-size: 0.75rem; }
 @media (max-width: 23rem) { .td-section-header { gap: 0.25rem; } }
 
 .td-upload-zone .td-selected-file-icon svg { width: 4rem; height: 4rem; color: var(--td-text); }
@@ -811,9 +763,8 @@ body,
 .td-menu-separator { height: 1px; margin: 0.25rem 0; background: var(--td-divider); }
 .td-language-error { position: absolute; right: 0; top: 100%; z-index: 50; width: min(15rem, 80vw); padding: 0.75rem; border: 1px solid var(--td-border); border-radius: 0.5rem; background: var(--td-surface); }
 #language-toggle[aria-busy="true"] { cursor: progress; opacity: 0.6; }
-/* JS 없는 대체 UI는 기본으로 숨기고 <noscript> 스타일이 되살린다. hidden 속성은 preflight의 layer 안 !important라 noscript로 풀 수 없다. */
+/* noscript.css exposes the native language picker. */
 #language-fallback { display: none; align-items: center; gap: 0.25rem; }
 html[lang="en"] .td-topbar-side { width: auto; }
 html[lang="en"] .td-dialog-header { gap: 0.5rem; }
-.td-pdf-toolbar { flex-wrap: wrap; }
 .td-pdf-toolbar [data-pdf-status] { flex: 1; text-align: center; }

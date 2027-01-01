@@ -1,12 +1,13 @@
 <div id="language-picker" class="td-menu">
+    {% set current_language = ["한국어" if lang == "ko" else "English"] %}
     <button id="language-toggle" type="button" class="td-icon-button" data-menu-toggle
-            aria-haspopup="menu" aria-expanded="false" aria-controls="language-options" data-i18n-args="{{ ["한국어" if lang == "ko" else "English"]|json_attr }}" data-i18n-tooltip="Language.Label" data-tooltip="{{ t("Language.Label",["한국어" if lang == "ko" else "English"]) }}" data-i18n-aria-label="Language.Current" aria-label="{{ t("Language.Current",["한국어" if lang == "ko" else "English"]) }}">
+            aria-haspopup="menu" aria-expanded="false" aria-controls="language-options" data-i18n-args="{{ current_language|json_attr }}" data-i18n-tooltip="Language.Label" data-tooltip="{{ t("Language.Label", current_language) }}" data-i18n-aria-label="Language.Current" aria-label="{{ t("Language.Current", current_language) }}">
         {{ icon("TranslateOutline") }}
     </button>
     <div id="language-options" class="td-menu-items" role="menu" data-i18n-aria-label="Language.Label" aria-label="{{ t("Language.Label") }}">
         {% for value,name in [["ko","한국어"],["en","English"]] %}
             <button id="language-{{ value }}" type="button" role="menuitemradio" data-value="{{ value }}" lang="{{ value }}"
-                    aria-checked="{{ ("true" if lang == value else "false") }}">
+                    aria-checked="{{ "true" if lang == value else "false" }}">
                 <span>{{ name }}</span>{{ icon("CheckOutline") }}
             </button>
         {% endfor %}
@@ -25,5 +26,4 @@
     </form>
     <p id="language-error" class="td-language-error text-sm text-error" role="alert" hidden></p>
     <span id="language-status" class="sr-only" role="status" aria-atomic="true"></span>
-    <noscript><style>#language-toggle { display: none !important; } #language-fallback { display: flex !important; }</style></noscript>
 </div>

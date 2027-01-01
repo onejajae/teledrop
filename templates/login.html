@@ -3,7 +3,7 @@
         <h1 class="text-center" data-i18n-text="Login">{{ t("Login") }}</h1>
 
         <form method="post">
-        <input type="hidden" name="__RequestVerificationToken" value="{{ csrf }}" />
+            <input type="hidden" name="__RequestVerificationToken" value="{{ csrf }}" />
             <input type="hidden" id="ReturnUrl" name="ReturnUrl" value="{{ return_url }}">
 
             <div class="td-fieldset">

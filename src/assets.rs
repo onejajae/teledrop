@@ -11,7 +11,12 @@ use tower_http::services::{ServeDir, ServeFile};
 
 pub fn fingerprinted(root: &Path) -> anyhow::Result<HashMap<String, String>> {
     let mut aliases = HashMap::new();
-    for (directory, extension) in [("css", "css"), ("js", "js"), ("fonts", "woff2")] {
+    for (directory, extension) in [
+        ("css", "css"),
+        ("js", "js"),
+        ("fonts", "woff2"),
+        ("fonts", "css"),
+    ] {
         let dir = root.join(directory);
         if !dir.is_dir() {
             continue;
