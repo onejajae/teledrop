@@ -15,9 +15,12 @@
 
     <script nonce="{{ nonce }}">
         (() => {
-            const savedTheme = localStorage.getItem("teledrop-theme");
+            let savedTheme;
+            try { savedTheme = localStorage.getItem("teledrop-theme"); }
+            catch { /* Storage is optional. */ }
             const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-            const theme = savedTheme ?? (prefersDark ? "dark" : "light");
+            const theme = savedTheme === "dark" || savedTheme === "light"
+                ? savedTheme : (prefersDark ? "dark" : "light");
             document.documentElement.dataset.theme = `teledrop-${theme}`;
         })();
     </script>
@@ -84,8 +87,9 @@
 
     <script id="td-translations" type="application/json" nonce="{{ nonce }}">{{ catalogs|tojson }}</script>
     <script src="{{ asset("/js/i18n.js") }}"></script>
-    <script src="{{ asset("/js/htmx.min.js") }}" defer></script>
     <script src="{{ asset("/js/site.js") }}" defer></script>
+    {% if workspace or page == "public" %}
+    <script src="{{ asset("/js/htmx.min.js") }}" defer></script>
     <script type="module" src="{{ asset("/js/pdf-preview.js") }}"></script>
     {% if workspace %}
     <script src="{{ asset("/js/drop-list.js") }}" defer></script>
@@ -93,6 +97,7 @@
     <script src="{{ asset("/js/upload.js") }}" defer></script>
     {% endif %}
     <script src="{{ asset("/js/drop-interactions.js") }}" defer></script>
+    {% endif %}
     <script nonce="{{ nonce }}">
         (() => {
             const root = document.documentElement;
@@ -110,8 +115,9 @@
                     ? "light"
                     : "dark";
                 root.dataset.theme = `teledrop-${nextTheme}`;
-                localStorage.setItem("teledrop-theme", nextTheme);
                 syncButton();
+                try { localStorage.setItem("teledrop-theme", nextTheme); }
+                catch { /* Keep the selected theme for this page. */ }
             });
         })();
     </script>

@@ -4,9 +4,23 @@
     const targets = { text: null, "aria-label": "aria-label", title: "title", placeholder: "placeholder", tooltip: "data-tooltip", alt: "alt" };
     const selector = Object.keys(targets).map(target => `[data-i18n-${target}]`).join(",");
     const locale = () => language === "ko" ? "ko-KR" : "en-US";
+    const formats = new Map();
+    function formatters() {
+        const lang = locale();
+        if (!formats.has(lang)) {
+            formats.set(lang, {
+                number: new Intl.NumberFormat(lang),
+                bytes: new Map(),
+                dates: new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "medium" }),
+                shortDates: new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short" }),
+                relative: new Intl.RelativeTimeFormat(lang, { numeric: "auto" }),
+            });
+        }
+        return formats.get(lang);
+    }
     const t = (key, args = []) => (catalogs[language][key] ?? catalogs.en[key] ?? key)
         .replace(/\{(\d+)\}/g, (_, index) => typeof args[index] === "number"
-            ? new Intl.NumberFormat(locale()).format(args[index]) : String(args[index] ?? ""));
+            ? formatters().number.format(args[index]) : String(args[index] ?? ""));
     const nodes = (root, query) => [...(root.matches?.(query) ? [root] : []), ...root.querySelectorAll(query)];
     function translate(node) {
         const args = JSON.parse(node.getAttribute("data-i18n-args") || "[]");
@@ -33,33 +47,39 @@
         const units = ["B", "KB", "MB", "GB", "TB"];
         let unit = 0;
         while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
-        return new Intl.NumberFormat(locale(), { maximumFractionDigits }).format(value) + " " + units[unit];
+        const { bytes } = formatters();
+        if (!bytes.has(maximumFractionDigits)) {
+            bytes.set(maximumFractionDigits, new Intl.NumberFormat(locale(), { maximumFractionDigits }));
+        }
+        return bytes.get(maximumFractionDigits).format(value) + " " + units[unit];
+    }
+    function updateRelativeTime(time, date) {
+        const seconds = Math.max(0, (Date.now() - date.getTime()) / 1000);
+        const [value, unit] = seconds < 90 ? [1, "minute"]
+            : seconds < 2700 ? [Math.round(seconds / 60), "minute"]
+            : seconds < 5400 ? [1, "hour"]
+            : seconds < 79200 ? [Math.round(seconds / 3600), "hour"]
+            : seconds < 129600 ? [1, "day"]
+            : seconds < 2246400 ? [Math.round(seconds / 86400), "day"]
+            : seconds < 3888000 ? [1, "month"]
+            : seconds < 27648000 ? [Math.round(seconds / 2592000), "month"]
+            : [Math.round(seconds / 31536000), "year"];
+        const label = seconds < 45 ? t("Time.SecondsAgo") : formatters().relative.format(-value, unit);
+        if (time.textContent !== label) time.textContent = label;
     }
     function format(root) {
-        const dates = new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "medium" });
-        const shortDates = new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "short" });
-        const relative = new Intl.RelativeTimeFormat(locale(), { numeric: "auto" });
+        const { dates, shortDates } = formatters();
         for (const time of nodes(root, "time[data-relative-time], time[data-local-date]")) {
             const date = new Date(time.dateTime);
             if (Number.isNaN(date.getTime())) continue;
             time.title = dates.format(date);
             if (time.hasAttribute("data-local-date")) { time.textContent = time.dataset.localDate === "long" ? time.title : shortDates.format(date); continue; }
-            const seconds = Math.max(0, (Date.now() - date.getTime()) / 1000);
-            const [value, unit] = seconds < 90 ? [1, "minute"]
-                : seconds < 2700 ? [Math.round(seconds / 60), "minute"]
-                : seconds < 5400 ? [1, "hour"]
-                : seconds < 79200 ? [Math.round(seconds / 3600), "hour"]
-                : seconds < 129600 ? [1, "day"]
-                : seconds < 2246400 ? [Math.round(seconds / 86400), "day"]
-                : seconds < 3888000 ? [1, "month"]
-                : seconds < 27648000 ? [Math.round(seconds / 2592000), "month"]
-                : [Math.round(seconds / 31536000), "year"];
-            time.textContent = seconds < 45 ? t("Time.SecondsAgo") : relative.format(-value, unit);
+            updateRelativeTime(time, date);
         }
         for (const node of nodes(root, "[data-file-size]")) {
             node.textContent = formatBytes(Number(node.dataset.fileSize));
         }
-        for (const node of nodes(root, "[data-number]")) node.textContent = new Intl.NumberFormat(locale()).format(Number(node.dataset.number));
+        for (const node of nodes(root, "[data-number]")) node.textContent = formatters().number.format(Number(node.dataset.number));
     }
     function updateTitle() {
         const title = document.querySelector("title");
@@ -78,7 +98,7 @@
         input.setCustomValidity(key ? t(key) : "");
     }
     window.tdI18n = {
-        t, refresh, setValidity, formatBytes,
+        setValidity, formatBytes,
         setText: (node, key, args) => bind(node, "text", key, args),
         setAttribute: (node, attribute, key, args) => bind(node, attribute === "data-tooltip" ? "tooltip" : attribute, key, args),
         setPageTitle: (heading, key) => {
@@ -88,17 +108,19 @@
             title.textContent = `${key ? t(key) : heading.textContent} - teledrop`;
         },
     };
-    // Translate incoming HTML before it is inserted, even if the request began
-    // before the language changed. Never retry or discard a successful mutation.
-    document.addEventListener("htmx:after:request", event => {
-        const ctx = event.detail.ctx;
-        if (typeof ctx.text !== "string" || !ctx.response?.headers.get("Content-Type")?.includes("text/html")) return;
-        const fragment = document.createElement("template");
-        fragment.innerHTML = ctx.text;
-        refresh(fragment.content);
-        ctx.text = fragment.innerHTML;
+    // Use the active language even for responses requested before a switch.
+    document.addEventListener("htmx:before:swap", event => {
+        if (event.defaultPrevented) return;
+        for (const task of event.detail.tasks) refresh(task.fragment);
     });
-    document.addEventListener("htmx:after:swap", () => refresh());
+    // Keep existing relative timestamps current when only the pane changes.
+    document.addEventListener("htmx:after:swap", event => {
+        if (event.detail.ctx.target.id === "drop-list") return;
+        for (const time of document.querySelectorAll("time[data-relative-time]")) {
+            const date = new Date(time.dateTime);
+            if (!Number.isNaN(date.getTime())) updateRelativeTime(time, date);
+        }
+    });
     document.addEventListener("invalid", event => {
         if (event.target.validity?.valueMissing) setValidity(event.target, "Validation.Required");
     }, true);

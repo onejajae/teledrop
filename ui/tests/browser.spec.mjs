@@ -404,3 +404,64 @@ test("an expired upload checks the session before sending and keeps the selected
     await expect(page.locator("#drop-heading")).toHaveText("upload.bin");
     expect(methods).toEqual(["HEAD", "HEAD", "HEAD", "POST"]);
 });
+
+test("theme works without persistent storage", async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(window, "localStorage", {
+        get() { throw new DOMException("Storage blocked", "SecurityError"); },
+    }));
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/login");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "teledrop-dark");
+    const button = page.locator("#theme-toggle");
+    await button.click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "teledrop-light");
+    await expect(button).toHaveAttribute("data-i18n-aria-label", "Theme.Dark");
+    await expect(button).toHaveAttribute("data-i18n-tooltip", "Theme.Dark");
+    expect(await page.pageErrors()).toEqual([]);
+});
+
+test("a missing upload redirect releases controls without sending the file again", async ({ page }) => {
+    await login(page);
+    let posts = 0;
+    await page.route("**/upload", route => {
+        if (route.request().method() === "HEAD") return route.continue();
+        posts++;
+        return route.fulfill({ status: 204 });
+    });
+    const input = page.locator("#upload-file");
+    await input.setInputFiles({ name: "a.txt", mimeType: "text/plain", buffer: Buffer.from("a") });
+    await page.click("#upload-submit");
+    await expect(page.locator("#upload-error")).toHaveAttribute("data-i18n-text", "Operation.Failed");
+    await expect(input).toBeEnabled();
+    await expect(page.locator("#upload-submit")).toBeEnabled();
+    await expect(page.locator("#upload-filename")).toHaveText("a.txt");
+    expect(posts).toBe(1);
+});
+
+test("a delayed detail uses the current language and preserves unchanged list text", async ({ page }) => {
+    const file = await upload(page.request);
+    await login(page);
+    const ready = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    await page.route("**/drops/" + file.slug, async route => {
+        const response = await route.fetch();
+        ready.resolve();
+        await release.promise;
+        await route.fulfill({ response });
+    });
+    try {
+        await page.click(".td-drop-row");
+        await ready.promise;
+        await page.click("#language-toggle");
+        await page.click("#language-en");
+        await expect(page.locator("html")).toHaveAttribute("lang", "en");
+        await page.evaluate(() => {
+            window.originalSize = document.querySelector("#drop-list [data-file-size]").firstChild;
+        });
+    } finally {
+        release.resolve();
+    }
+    await expect(page.locator("#drop-heading")).toHaveText("sample.txt");
+    await expect(page.locator("#access-current .td-access-full")).toHaveText("Only me");
+    expect(await page.evaluate(() => window.originalSize.isConnected)).toBe(true);
+});

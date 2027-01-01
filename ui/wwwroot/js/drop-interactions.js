@@ -1,7 +1,6 @@
 (() => {
     let detail = document.getElementById("drop-detail");
     const active = new Set();
-    const dialogs = { access: "password-dialog", slug: "url-dialog", delete: "delete-dialog" };
     const navigates = group => group === "slug" || group === "delete";
     let changed = false;
     let desiredFavorite = null;
@@ -114,7 +113,7 @@
         if (successful && outcome === "changed") {
             changed = true;
             if (group === "favorite") desiredFavorite = null;
-            document.getElementById(dialogs[group])?.close();
+            if (group === "access") document.getElementById("password-dialog")?.close();
         } else if (outcome !== "invalid") {
             // The write may have committed. Restore the last confirmed star
             // and let the owner refresh without losing a draft automatically.
@@ -187,7 +186,7 @@
             detail = document.getElementById("drop-detail");
             desiredFavorite = null;
         }
-        updateControls();
+        if (event.detail.ctx.target.id !== "drop-list") updateControls();
         if (active.has("favorite")) showFavorite(desiredFavorite);
         const publicHeading = document.getElementById("public-drop-heading");
         if (publicHeading && event.detail.ctx.sourceElement.matches?.("[data-public-unlock]")) tdI18n.setPageTitle(publicHeading);

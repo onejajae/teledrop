@@ -34,6 +34,7 @@ function initializeUpload() {
         tdI18n.setText(uploadError, "");
         tdI18n.setText(submitLabel, "Upload");
         if (previewUrl) URL.revokeObjectURL(previewUrl);
+        previewUrl = undefined;
         imagePreview.hidden = true;
         videoPreview.hidden = true;
         imagePreview.removeAttribute("src");
@@ -203,17 +204,19 @@ function initializeUpload() {
     });
 
     form.addEventListener("htmx:finally:request", (event) => {
-        if (!event.detail.ctx.response?.raw.ok) {
+        const { response } = event.detail.ctx;
+        if (!response?.raw.ok || !response.headers.get("HX-Redirect")) {
             const restoreFocus = document.activeElement === progressTitle
                 || document.activeElement === document.body;
             uploadCard.classList.remove("is-uploading");
             fileInput.disabled = false;
             submit.disabled = false;
             progressWrap.hidden = true;
-            const status = event.detail.ctx.response?.status;
+            const status = response?.status;
             login.hidden = status !== 401;
             uploadError.hidden = false;
-            tdI18n.setText(uploadError, status === 401 ? "Upload.Expired"
+            tdI18n.setText(uploadError, response?.raw.ok ? "Operation.Failed"
+                : status === 401 ? "Upload.Expired"
                 : status === 413 ? "Upload.TooLarge" : "Upload.Failed");
             tdI18n.setText(submitLabel, "Upload.Retry");
             if (restoreFocus) (login.hidden ? submit : login).focus();

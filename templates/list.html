@@ -13,7 +13,7 @@
 <section id="drop-list" class="td-section"
          data-list-state="{{ list_state|json_attr }}"
          data-list-url="/?handler=DropList"
-         hx-target:inherited="#drop-list" hx-swap:inherited="outerHTML" hx-push-url:inherited="false"
+         hx-target:inherited="#drop-list" hx-swap:inherited="outerHTML"
          hx-sync:inherited="#drop-list:replace"
          data-i18n-args="{{ [list.count, list.page, list.pages]|json_attr }}">
     <div class="td-section-body">
